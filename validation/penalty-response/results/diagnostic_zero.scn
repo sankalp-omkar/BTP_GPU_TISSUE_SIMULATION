@@ -1,0 +1,74 @@
+﻿<?xml version="1.0" ?>
+<!-- Small integration scene: Purushottam's GPU triangular FEM state is
+     consumed in place by Arfin's CUDA collision pipeline each simulation step. -->
+<Node name="root" gravity="0 -9 -1" dt="0.01">
+
+    <RequiredPlugin pluginName="Sofa.Component.LinearSolver.Iterative" />
+    <RequiredPlugin pluginName="Sofa.Component.Playback" />
+    <RequiredPlugin pluginName="Sofa.Component.ODESolver.Backward" />
+    <RequiredPlugin pluginName="Sofa.Component.Topology.Container.Dynamic" />
+    <RequiredPlugin pluginName="Sofa.Component.Topology.Container.Constant" />
+    <RequiredPlugin pluginName="Sofa.Component.Topology.Container.Grid" />
+    <RequiredPlugin pluginName="Sofa.Component.Visual" />
+    <RequiredPlugin pluginName="Sofa.GL.Component.Rendering3D" />
+    <RequiredPlugin pluginName="Sofa.Component.Collision.Detection.Algorithm" />
+    <RequiredPlugin pluginName="Sofa.Component.Collision.Detection.Intersection" />
+    <RequiredPlugin pluginName="Sofa.Component.Collision.Geometry" />
+    <RequiredPlugin pluginName="Sofa.Component.StateContainer" />
+    <RequiredPlugin pluginName="SofaCUDA.Core" />
+    <RequiredPlugin pluginName="SofaCUDA.Component" />
+    <RequiredPlugin pluginName="SofaGpuCollision" />
+
+    <VisualStyle displayFlags="showBehaviorModels showWireframe showForceFields" />
+    <DefaultAnimationLoop />
+    <DefaultVisualManagerLoop />
+
+    <GpuCollisionPipeline skipGpuBoundingTrees="true" />
+    <GpuCollisionBroadPhase enableGPU="true" allowCPUFallback="false"
+                            logBackendStatus="true" useObjectAabbCulling="true"
+                            testGpuModelBoxes="false" aabbPadding="0.1" />
+    <GpuCollisionNarrowPhase enableGPU="true" allowCPUFallback="false"
+                             logBackendStatus="true" useDenseGrid="true"
+                             useDirectDevicePositions="true" minGPUPairCount="1"
+                             useFeatureBasedProximity="true"
+                             gridMinX="-1" gridMinY="-1" gridMinZ="-1"
+                             gridMaxX="11" gridMaxY="11" gridMaxZ="1"
+                             gridResolutionX="32" gridResolutionY="32" gridResolutionZ="8"
+                             contactDistance="0.1" maxCandidatePairs="100000"
+                             copyContactsToHost="false" proximityKeepContactsOnDevice="true" />
+    <LocalMinDistance alarmDistance="0.2" contactDistance="0.1" angleCone="0" />
+
+    <RegularGridTopology name="tissue" n="3 2 1" min="0 0 0" max="10 10 0" />
+
+    <!-- Declare tool first so the tissue force field can resolve its state. -->
+    <Node name="Tool">
+        <MechanicalObject name="dofs" template="CudaVec3f"
+                          position="2 2 0.04  4 2 0.04  3 4 0.04" />
+        <!-- The tool's contact-facing surface normal points toward the tissue. -->
+        <MeshTopology name="topology" triangles="0 2 1" />
+        <TriangleCollisionModel selfCollision="false" />
+    </Node>
+
+    <Node name="Tissue">
+        <EulerImplicitSolver name="odesolver" rayleighStiffness="0.1" rayleighMass="0.1" />
+        <CGLinearSolver name="linearsolver" iterations="20" tolerance="1.0e-6" threshold="1.0e-6" />
+        <MechanicalObject name="dofs" position="@../tissue.position" template="CudaVec3f" />
+        <TriangleSetTopologyContainer name="Container" src="@../tissue" />
+        <TriangleSetTopologyModifier name="Modifier" />
+        <TriangleSetGeometryAlgorithms name="GeomAlgo" template="CudaVec3f" />
+        <DiagonalMass massDensity="0.15" template="CudaVec3f,CudaVec3f" />
+        <FixedProjectiveConstraint indices="3 4 5" />
+        <TriangularFEMForceFieldOptim name="FEM" youngModulus="600"
+                                      poissonRatio="0.3" method="large"
+                                      template="CudaVec3f" />
+        <WriteState filename="validation/penalty-response/results/state_zero.txt" writeX="true" writeF="false" time="0" period="0.01" />
+        <TriangleCollisionModel selfCollision="false" />
+    </Node>
+
+    <CudaContactPenaltyForceField name="GPUContactResponse"
+                                  object1="@Tissue/dofs" object2="@Tool/dofs"
+                                  contactDistance="0.1" stiffness="0"
+                                  useSurfaceNormals="true" />
+
+</Node>
+

@@ -1,0 +1,18 @@
+﻿{
+    "DateUtc":  "2026-11-06T07:20:18.0392889Z",
+    "ProcessId":  15368,
+    "Steps":  5000,
+    "SceneCompleted":  true,
+    "SofaReportedSeconds":  22.1423,
+    "SofaReportedStepsPerSecond":  225.812,
+    "WallSeconds":  23.682,
+    "CpuSeconds":  20.047,
+    "LogicalProcessors":  20,
+    "ProcessCpuPercentOneCore":  84.65,
+    "ProcessCpuPercentWholeMachine":  4.23,
+    "GpuSamples":  108,
+    "GpuUtilizationMeanPercent":  25.48,
+    "GpuUtilizationPeakPercent":  53,
+    "GpuMemoryControllerMeanPercent":  0,
+    "CpuSamples":  115
+}

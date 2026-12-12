@@ -1,0 +1,152 @@
+<?xml version="1.0"?>
+<!--
+Integrated triangular-tissue path: GPU broad/narrow phase -> GPU constraint response,
+CUDA triangular FEM free motion, and Akshit's updated CUDA tearing engine.
+The CudaVec3d tissue MechanicalObject and its topology are the canonical state shared
+by FEM and tearing. A CudaVec3f IdentityMapping surface preserves the detector's
+supported format and the same per-vertex indices. The constraint solver's
+CudaVec3d direct-matrix route currently synchronizes free positions/corrections via
+host memory; this is intentionally exposed rather than described as fully resident.
+-->
+<Node name="root" gravity="0 -9.81 0" dt="0.005">
+    <RequiredPlugin pluginName="Sofa.Component.AnimationLoop" />
+    <RequiredPlugin pluginName="Sofa.Component.Topology.Container.Constant" />
+    <RequiredPlugin pluginName="Sofa.Component.Constraint.Projective" />
+    <RequiredPlugin pluginName="Sofa.Component.Constraint.Lagrangian.Solver" />
+    <RequiredPlugin pluginName="Sofa.Component.Collision.Detection.Algorithm" />
+    <RequiredPlugin pluginName="Sofa.Component.Collision.Detection.Intersection" />
+    <RequiredPlugin pluginName="Sofa.Component.Collision.Geometry" />
+    <RequiredPlugin pluginName="Sofa.Component.Engine.Select" />
+    <RequiredPlugin pluginName="Sofa.Component.IO.Mesh" />
+    <RequiredPlugin pluginName="Sofa.Component.LinearSolver.Direct" />
+    <RequiredPlugin pluginName="Sofa.Component.Mass" />
+    <RequiredPlugin pluginName="Sofa.Component.Mapping.Linear" />
+    <RequiredPlugin pluginName="Sofa.Component.ODESolver.Backward" />
+    <RequiredPlugin pluginName="Sofa.Component.SolidMechanics.FEM.Elastic" />
+    <RequiredPlugin pluginName="Sofa.Component.StateContainer" />
+    <RequiredPlugin pluginName="Sofa.Component.Topology.Container.Dynamic" />
+    <RequiredPlugin pluginName="Sofa.Component.Topology.Container.Grid" />
+    <RequiredPlugin pluginName="Sofa.Component.Visual" />
+    <RequiredPlugin pluginName="Sofa.GL.Component.Rendering3D" />
+    <RequiredPlugin pluginName="SofaCUDA.Core" />
+    <RequiredPlugin pluginName="SofaCUDA.Component" />
+    <RequiredPlugin pluginName="SofaCUDA.UpdatedTearing" />
+    <RequiredPlugin pluginName="SofaGpuCollision" />
+
+    <VisualStyle displayFlags="showVisual" />
+    <FreeMotionAnimationLoop name="loop" constraintSolver="@gpuConstraints" computeBoundingBox="false" />
+    <DefaultVisualManagerLoop />
+    <InteractiveCamera name="camera" position="0 1 24" lookAt="0 0 0" zNear="0.1" zFar="100" />
+
+    <GpuCollisionPipeline skipGpuBoundingTrees="true" />
+    <GpuCollisionBroadPhase enableGPU="true" allowCPUFallback="false"
+                            logBackendStatus="true" useObjectAabbCulling="true"
+                            testGpuModelBoxes="false" aabbPadding="0.15" />
+    <GpuCollisionNarrowPhase enableGPU="true" allowCPUFallback="false"
+                             logBackendStatus="true" useDenseGrid="true"
+                             useDirectDevicePositions="true" minGPUPairCount="1"
+                             useFeatureBasedProximity="true"
+                             proximityReadContactCounter="true"
+                             gridMinX="-6" gridMinY="-5" gridMinZ="-2"
+                             gridMaxX="6" gridMaxY="15" gridMaxZ="2"
+                             gridResolutionX="32" gridResolutionY="32" gridResolutionZ="16"
+                             contactDistance="0.12" maxCandidatePairs="50000"
+                             copyContactsToHost="false" proximityKeepContactsOnDevice="true" />
+    <LocalMinDistance alarmDistance="0.15" contactDistance="0.12" angleCone="0" />
+
+    <RegularGridTopology name="tissueGrid" n="31 21 1" min="-5 -3 0" max="5 3 0" />
+
+    <!-- This mesh is resolved through SOFA's repository roots on this checkout.
+         Start the blade tip at y=2.9, just inside the free tissue edge at y=3,
+         so the first collision pass has a real contact; then drive it 3 units
+         farther through the sheet. -->
+    <Node name="Tool">
+        <EulerImplicitSolver name="odesolver" rayleighStiffness="0" rayleighMass="0" />
+        <SparseLDLSolver name="linearSolver" template="CompressedRowSparseMatrixd" />
+        <MechanicalObject name="rigid" template="Rigid3d" position="0 -5.1 0  0 0 0 1" />
+        <UniformMass name="mass" template="Rigid3d" totalMass="1" />
+        <LinearMovementProjectiveConstraint name="trajectory" template="Rigid3d" indices="0"
+            keyTimes="0 0.025 0.625"
+            movements="0 0 0 0 0 0
+                       0 0 0 0 0 0
+                       0 -3.0 0 0 0 0" />
+        <Node name="Surface">
+            <MeshOBJLoader name="loader" filename="D:/OneDrive/Documents/SEM7/BTP/sofa/validation/tearing/blade.obj" />
+            <MeshTopology name="topology" src="@loader" />
+            <MechanicalObject name="dofs" template="CudaVec3f" position="@loader.position" />
+            <TriangleCollisionModel template="CudaVec3f" selfCollision="false" />
+            <GpuRigidMapping />
+            <Node name="Visual">
+                <CudaVisualModel template="CudaVec3f" topology="@../topology"
+                                 diffuse="0.95 0.78 0.08 1" computeNormals="true" />
+            </Node>
+        </Node>
+    </Node>
+
+    <Node name="Tissue">
+        <EulerImplicitSolver name="odesolver" rayleighStiffness="0.01" rayleighMass="0.01" />
+        <SparseLDLSolver name="linearSolver" template="CompressedRowSparseMatrixMat3x3d" />
+        <MechanicalObject name="state" template="CudaVec3d" position="@../tissueGrid.position" />
+        <CudaTriangleSetTopologyContainer name="topology" src="@../tissueGrid" />
+        <CudaTriangleSetTopologyModifier name="modifier" />
+        <CudaTriangleSetGeometryAlgorithms name="geoAlgos" template="CudaVec3d" />
+        <UniformMass name="mass" template="CudaVec3d" totalMass="1.0" />
+        <TriangularFEMForceFieldOptim name="fem" template="CudaVec3d"
+                                      youngModulus="300" poissonRatio="0.3" method="large" />
+        <!-- Clamp the opposite (bottom) boundary. The upper edge is left free so
+             the descending tool can load and tear it instead of pushing against
+             fixed vertices. Grid indexing is i + 31*j, so j=0 is 0..30. -->
+        <FixedProjectiveConstraint template="CudaVec3d"
+                                   indices="0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30" />
+        <!-- Validation threshold is chosen so the first tear occurs at frame 10,
+             after the GPU constraint solver has an active vertex-face row. This
+             is a pipeline integration setting, not a calibrated tissue failure
+             threshold. -->
+        <CudaTearingEngineUpdated name="tearing" template="CudaVec3d" listening="true"
+                                  ruptureStress="10" stressSource="optimFEM"
+                                  tearStepModulo="1" nbFractureMax="1" showFracturePath="true"
+                                  fractureMaxLength="1.0" vertexSelectionMethod="0"
+                                  enableTearing="true" enableProfiling="false"
+                                  maxTearFrames="1" useGPUTopology="true"
+                                  ignoreTriangles="true" />
+
+        <Node name="CollisionSurface">
+            <MechanicalObject name="dofs" template="CudaVec3f" position="@../../tissueGrid.position" />
+            <TriangleCollisionModel template="CudaVec3f" selfCollision="false" />
+            <IdentityMapping template="CudaVec3d,CudaVec3f" />
+        </Node>
+        <Node name="Visual">
+            <CudaVisualModel template="CudaVec3d" topology="@../topology"
+                             diffuse="0.15 0.55 0.85 1" computeNormals="true" />
+        </Node>
+    </Node>
+
+    <GpuContactConstraintSolver name="gpuConstraints" response="gpu"
+                                deformableCudaState="@Tissue/state"
+                                deformableSurface="@Tissue/CollisionSurface/dofs"
+                                deformableLinearSolver="@Tissue/linearSolver"
+                                deformableOdeSolver="@Tissue/odesolver"
+                                rigidState="@Tool/rigid" rigidSurface="@Tool/Surface/dofs"
+                                rigidLinearSolver="@Tool/linearSolver" rigidOdeSolver="@Tool/odesolver"
+                                friction="0.15" contactDistance="0.12"
+                                contactFilter="reduced" vertexConeFilter="false"
+                                tolerance="1e-5" maxIterations="1000" sor="1"
+                                warmStart="true" solverKernel="tiled"
+                                measureTimes="true" verifyEvery="1"
+                                verifyFile="validation/integration/triangle_reduced_10stress_verify.csv" />
+
+    <GpuPipelineBenchmarkController label="triangle_constraint_tearing"
+                                    outputDir="validation/integration/results_reduced_10stress"
+                                    pipelinePhase="triangle collision + constraint response + CUDA FEM + updated tearing"
+                                    tissueSolver="FreeMotionAnimationLoop + GpuContactConstraintSolver"
+                                    tissueForceField="TriangularFEMForceFieldOptim<CudaVec3d>"
+                                    collisionStateTemplate="CudaVec3f mapped from canonical CudaVec3d triangle state"
+                                    collisionMapping="IdentityMapping<CudaVec3d,CudaVec3f>"
+                                    simVertexCount="651" simElementCount="1200"
+                                    collisionVertexCount="651" collisionElementCount="1200"
+                                    visualMapping="CudaVisualModel<CudaVec3d>"
+                                    warmupSteps="0" flushInterval="1" logInterval="0"
+                                    printProgress="false" />
+</Node>
+
+

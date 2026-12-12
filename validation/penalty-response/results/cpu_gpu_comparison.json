@@ -1,0 +1,60 @@
+﻿{
+    "Date":  "2026-11-17 00:13:35 +05:30",
+    "Steps":  5000,
+    "TimestepSeconds":  0.01,
+    "MeshVertices":  10000,
+    "MeshTriangles":  19602,
+    "LogicalProcessors":  20,
+    "IdleWindows":  [
+                        {
+                            "Name":  "idle_before",
+                            "Samples":  19,
+                            "GpuMeanPct":  0,
+                            "GpuPeakPct":  0
+                        },
+                        {
+                            "Name":  "idle_between",
+                            "Samples":  9,
+                            "GpuMeanPct":  0,
+                            "GpuPeakPct":  0
+                        },
+                        {
+                            "Name":  "idle_after",
+                            "Samples":  19,
+                            "GpuMeanPct":  0,
+                            "GpuPeakPct":  0
+                        }
+                    ],
+    "CPU":  {
+                "ExitCode":  0,
+                "WallSeconds":  119.649,
+                "CpuSeconds":  114.953,
+                "CpuOneCorePct":  96.07,
+                "CpuWholeMachinePct":  4.8,
+                "SofaReportedSeconds":  118.428,
+                "StepsPerSecond":  42.2199,
+                "GpuSamples":  229,
+                "GpuMeanPct":  0.0043668122270742356,
+                "GpuPeakPct":  1,
+                "SceneCompleted":  true
+            },
+    "GPU":  {
+                "ExitCode":  0,
+                "WallSeconds":  13.114,
+                "CpuSeconds":  9.078,
+                "CpuOneCorePct":  69.23,
+                "CpuWholeMachinePct":  3.46,
+                "SofaReportedSeconds":  10.2371,
+                "StepsPerSecond":  488.422,
+                "GpuSamples":  22,
+                "GpuMeanPct":  32.363636363636367,
+                "GpuPeakPct":  45,
+                "GpuDeltaFromIdlePct":  32.36,
+                "SceneCompleted":  true
+            },
+    "MeanIdleGpuPct":  0,
+    "GpuSceneCpuOneCoreChangePctPoints":  -26.85,
+    "GpuSpeedupVsCpu":  11.569,
+    "CPUStderr":  "D:\\OneDrive\\Documents\\SEM7\\BTP\\sofa\\validation\\penalty-response\\results\\comparison_cpu.stderr.log",
+    "GPUStderr":  "D:\\OneDrive\\Documents\\SEM7\\BTP\\sofa\\validation\\penalty-response\\results\\comparison_gpu.stderr.log"
+}

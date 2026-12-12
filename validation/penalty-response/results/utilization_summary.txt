@@ -1,0 +1,12 @@
+﻿SOFA/GPU UTILIZATION SUMMARY
+Date UTC: 2026-11-06T07:20:18.0392889Z
+Scene: contact_100x100.scn, batch mode, 5000 steps
+SOFA completed: 5000 iterations in 22.1423 s (225.812 steps/s)
+Measured process wall: 23.682 s
+SOFA process CPU time: 20.047 s
+Logical processors: 20
+SOFA CPU: 84.65% of one logical processor; 4.23% normalized to all 20 logical processors
+GPU: 108 timestamped nvidia-smi samples, mean 25.48%, peak 53% (device-wide)
+GPU memory-controller utilization: mean 0% (not VRAM occupancy)
+Limits: GPU busy is device-wide, not per-process. Process exit code was not recorded. This was a batch synthetic scene, not GUI/haptics.
+See utilization_measurement_report.md for method and interpretation.

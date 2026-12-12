@@ -1,0 +1,112 @@
+﻿<?xml version="1.0" ?>
+<!-- Combined BTP scene: GPU FEM + GPU collision detection/penalty response + Akshit's GPU tearing. -->
+<Node name="root" gravity="0 -20 0" dt="0.01" animate="0">
+    <RequiredPlugin pluginName="Sofa.Component.Constraint.Projective" />
+    <RequiredPlugin pluginName="Sofa.Component.Collision.Detection.Intersection" />
+    <RequiredPlugin pluginName="Sofa.Component.Collision.Geometry" />
+    <RequiredPlugin pluginName="Sofa.Component.Topology.Container.Constant" />
+    <RequiredPlugin pluginName="Sofa.Component.Engine.Select" />
+    <RequiredPlugin pluginName="Sofa.Component.IO.Mesh" />
+    <RequiredPlugin pluginName="Sofa.Component.LinearSolver.Iterative" />
+    <RequiredPlugin pluginName="Sofa.Component.Mapping.Linear" />
+    <RequiredPlugin pluginName="Sofa.Component.Playback" />
+    <RequiredPlugin pluginName="Sofa.Component.Mass" />
+    <RequiredPlugin pluginName="Sofa.Component.ODESolver.Backward" />
+    <RequiredPlugin pluginName="Sofa.Component.SolidMechanics.FEM.Elastic" />
+    <RequiredPlugin pluginName="Sofa.Component.Topology.Container.Dynamic" />
+    <RequiredPlugin pluginName="Sofa.Component.Topology.Container.Grid" />
+    <RequiredPlugin pluginName="Sofa.Component.Visual" />
+    <RequiredPlugin pluginName="Sofa.GL.Component.Rendering3D" />
+    <RequiredPlugin pluginName="SofaCUDA.Component" />
+    <RequiredPlugin pluginName="SofaGpuCollision" />
+
+    <VisualStyle displayFlags="showVisual" />
+    <DefaultAnimationLoop />
+    <DefaultVisualManagerLoop />
+    <InteractiveCamera name="camera" position="0 4 32" lookAt="0 2 0" zNear="0.1" zFar="200" />
+
+    <GpuCollisionPipeline skipGpuBoundingTrees="true" />
+    <GpuCollisionBroadPhase enableGPU="true" allowCPUFallback="false"
+                            logBackendStatus="true" useObjectAabbCulling="true"
+                            testGpuModelBoxes="false" aabbPadding="0.3" />
+    <GpuCollisionNarrowPhase enableGPU="true" allowCPUFallback="false"
+                             logBackendStatus="true" useDenseGrid="true"
+                             useDirectDevicePositions="true" minGPUPairCount="1"
+                             useFeatureBasedProximity="true"
+                             gridMinX="-11" gridMinY="-8" gridMinZ="-1"
+                             gridMaxX="11" gridMaxY="15" gridMaxZ="1"
+                             gridResolutionX="48" gridResolutionY="48" gridResolutionZ="8"
+                             contactDistance="0.3" maxCandidatePairs="500000"
+                             copyContactsToHost="false" proximityKeepContactsOnDevice="true" />
+    <LocalMinDistance alarmDistance="0.4" contactDistance="0.3" angleCone="0" />
+
+    <RegularGridTopology name="tissueGrid" n="41 41 1" min="-10 -7 0" max="10 7 0" />
+
+    <!-- The animated CUDA blade is driven from its rest tip at y=8 down through the sheet. -->
+    <Node name="Knife">
+        <MeshOBJLoader name="bladeLoader" filename="blade.obj" />
+        <MeshTopology name="bladeTopology" src="@bladeLoader" />
+        <MechanicalObject name="bladeDOF" template="CudaVec3f" position="@bladeLoader.position" />
+        <TriangleCollisionModel template="CudaVec3f" selfCollision="false" />
+        <Node name="Visual">
+            <!-- OglModel + IdentityMapping is used for the GUI mesh. This also
+                 makes the CUDA MechanicalObject visible in SOFA builds where
+                 CudaVisualModel does not initialize its topology cache. -->
+            <OglModel name="bladeVisual" color="0.95 0.78 0.12 1" topology="@../bladeTopology" />
+            <IdentityMapping input="@../bladeDOF" output="@bladeVisual" />
+        </Node>
+    </Node>
+
+    <BladeDriver name="bladeDriver" listening="true"
+                 knifeStartY="8" knifeSpeed="2.5" knifeStopY="5"
+                 knifeHoldTime="0.3" knifeLiftY="1000000000"
+                 bladeLeftName="" bladeRightName="bladeDOF" />
+
+    <Node name="Tissue">
+        <EulerImplicitSolver name="odesolver" rayleighStiffness="0.1" rayleighMass="0.1" />
+        <CGLinearSolver name="linearSolver" iterations="100" tolerance="1e-8" threshold="1e-8" />
+        <MechanicalObject name="state" template="CudaVec3f" position="@../tissueGrid.position" />
+        <WriteState filename="validation/tearing/results/weighted_planar_states.txt" writeX="true" writeF="false" time="0" period="0.01" />
+        <CudaTriangleSetTopologyContainer name="topology" src="@../tissueGrid" />
+        <CudaTriangleSetTopologyModifier name="modifier" />
+        <CudaTriangleSetGeometryAlgorithms name="geoAlgos" template="CudaVec3f" />
+        <UniformMass name="mass" template="CudaVec3f" totalMass="2.0" />
+        <!-- Match Akshit's CUDA sheet: the official FEM drives mechanics while
+             the low-modulus optimized FEM supplies stress to the tear detector. -->
+        <TriangularFEMForceField name="femMechanics" template="CudaVec3f"
+                                 youngModulus="300" poissonRatio="0.3"
+                                 method="large" computePrincipalStress="1" />
+        <TriangularFEMForceFieldOptim name="femTearStress" template="CudaVec3f"
+                                      youngModulus="1.0" poissonRatio="0.3" method="large" />
+        <CudaContactPenaltyForceField name="GPUContactResponse"
+                                      object1="@state" object2="@../Knife/bladeDOF"
+                                      contactDistance="0.3" stiffness="200"
+                                      damping="300" useDamping="true"
+                                      useSurfaceNormals="true" planarXYForce="true"
+                                      contactAreaWeighting="true"
+                                      reportStats="true" />
+        <TriangleCollisionModel template="CudaVec3f" selfCollision="false" />
+        <!-- Keep the sheet supported along its full upper boundary, matching
+             Akshit's setup. The crack starts at the inner edge of this clamp;
+             freeing boundary nodes here makes the triangles collapse after cut. -->
+        <BoxROI name="fixedTop" template="CudaVec3f" box="-10.1 6.65 -0.1 10.1 7.1 0.1" />
+        <FixedProjectiveConstraint name="fixed" template="CudaVec3f" indices="@fixedTop.indices" />
+        <CudaTearingEngine name="tearing" template="CudaVec3f" listening="true"
+                           ruptureStress="0.054" vertexSelectionMethod="0"
+                           enableTearing="true" enableProfiling="false"
+                           maxTearFrames="1" />
+        <Node name="Visual">
+            <OglModel name="tissueVisual" color="0.78 0.24 0.22 1" topology="@../topology" />
+            <IdentityMapping input="@../state" output="@tissueVisual" />
+        </Node>
+    </Node>
+</Node>
+
+
+
+
+
+
+
+
+

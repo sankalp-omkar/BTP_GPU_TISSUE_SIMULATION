@@ -1,0 +1,79 @@
+<?xml version="1.0" ?>
+<!-- Interactive visualization of the synthetic GPU contact validation scene. -->
+<Node name="root" gravity="0 -9 -1" dt="0.01">
+
+    <RequiredPlugin pluginName="Sofa.Component.LinearSolver.Iterative" />
+    <RequiredPlugin pluginName="Sofa.Component.ODESolver.Backward" />
+    <RequiredPlugin pluginName="Sofa.Component.Topology.Container.Dynamic" />
+    <RequiredPlugin pluginName="Sofa.Component.Topology.Container.Constant" />
+    <RequiredPlugin pluginName="Sofa.Component.Topology.Container.Grid" />
+    <RequiredPlugin pluginName="Sofa.Component.Mapping.Linear" />
+    <RequiredPlugin pluginName="Sofa.Component.Visual" />
+    <RequiredPlugin pluginName="Sofa.GL.Component.Rendering3D" />
+    <RequiredPlugin pluginName="Sofa.Component.Collision.Detection.Algorithm" />
+    <RequiredPlugin pluginName="Sofa.Component.Collision.Detection.Intersection" />
+    <RequiredPlugin pluginName="Sofa.Component.Collision.Geometry" />
+    <RequiredPlugin pluginName="Sofa.Component.StateContainer" />
+    <RequiredPlugin pluginName="SofaCUDA.Core" />
+    <RequiredPlugin pluginName="SofaCUDA.Component" />
+    <RequiredPlugin pluginName="SofaGpuCollision" />
+
+    <VisualStyle displayFlags="showVisual" />
+    <InteractiveCamera name="camera" position="5 5 25" lookAt="5 5 0"
+                       fieldOfView="45" zNear="0.1" zFar="100" />
+    <DefaultAnimationLoop />
+    <DefaultVisualManagerLoop />
+
+    <GpuCollisionPipeline skipGpuBoundingTrees="true" />
+    <GpuCollisionBroadPhase enableGPU="true" allowCPUFallback="false"
+                            logBackendStatus="true" useObjectAabbCulling="true"
+                            testGpuModelBoxes="false" aabbPadding="0.1" />
+    <GpuCollisionNarrowPhase enableGPU="true" allowCPUFallback="false"
+                             logBackendStatus="true" useDenseGrid="true"
+                             useDirectDevicePositions="true" minGPUPairCount="1"
+                             useFeatureBasedProximity="true"
+                             gridMinX="-1" gridMinY="-1" gridMinZ="-1"
+                             gridMaxX="11" gridMaxY="11" gridMaxZ="1"
+                             gridResolutionX="32" gridResolutionY="32" gridResolutionZ="8"
+                             contactDistance="0.1" maxCandidatePairs="100000"
+                             copyContactsToHost="false" proximityKeepContactsOnDevice="true" />
+    <LocalMinDistance alarmDistance="0.2" contactDistance="0.1" angleCone="0" />
+
+    <RegularGridTopology name="tissue" n="100 100 1" min="0 0 0" max="10 10 0" />
+
+    <Node name="Tool">
+        <MechanicalObject name="dofs" template="CudaVec3f"
+                          position="3 3 0.04  4 3 0.04  3.707107 3.707107 0.04  3 4 0.04  2.292893 3.707107 0.04  2 3 0.04  2.292893 2.292893 0.04  3 2 0.04  3.707107 2.292893 0.04" />
+        <MeshTopology name="topology" triangles="0 2 1  0 3 2  0 4 3  0 5 4  0 6 5  0 7 6  0 8 7  0 1 8" />
+        <TriangleCollisionModel selfCollision="false" />
+        <Node name="Visu">
+            <OglModel name="Visual" color="red" />
+            <IdentityMapping input="@../dofs" output="@Visual" />
+        </Node>
+    </Node>
+
+    <Node name="Tissue">
+        <EulerImplicitSolver name="odesolver" rayleighStiffness="0.1" rayleighMass="0.1" />
+        <CGLinearSolver name="linearsolver" iterations="20" tolerance="1.0e-6" threshold="1.0e-6" />
+        <MechanicalObject name="dofs" position="@../tissue.position" template="CudaVec3f" />
+        <TriangleSetTopologyContainer name="Container" src="@../tissue" />
+        <TriangleSetTopologyModifier name="Modifier" />
+        <TriangleSetGeometryAlgorithms name="GeomAlgo" template="CudaVec3f" />
+        <DiagonalMass massDensity="0.15" template="CudaVec3f,CudaVec3f" />
+        <FixedProjectiveConstraint indices="9900 9901 9902 9903 9904 9905 9906 9907 9908 9909 9910 9911 9912 9913 9914 9915 9916 9917 9918 9919 9920 9921 9922 9923 9924 9925 9926 9927 9928 9929 9930 9931 9932 9933 9934 9935 9936 9937 9938 9939 9940 9941 9942 9943 9944 9945 9946 9947 9948 9949 9950 9951 9952 9953 9954 9955 9956 9957 9958 9959 9960 9961 9962 9963 9964 9965 9966 9967 9968 9969 9970 9971 9972 9973 9974 9975 9976 9977 9978 9979 9980 9981 9982 9983 9984 9985 9986 9987 9988 9989 9990 9991 9992 9993 9994 9995 9996 9997 9998 9999" />
+        <TriangularFEMForceFieldOptim name="FEM" youngModulus="600"
+                                      poissonRatio="0.3" method="large"
+                                      template="CudaVec3f" />
+        <TriangleCollisionModel selfCollision="false" />
+        <Node name="Visu">
+            <OglModel name="Visual" color="green" />
+            <IdentityMapping input="@../dofs" output="@Visual" />
+        </Node>
+    </Node>
+
+    <CudaContactPenaltyForceField name="GPUContactResponse"
+                                  object1="@Tissue/dofs" object2="@Tool/dofs"
+                                  contactDistance="0.1" stiffness="1000"
+                                  useSurfaceNormals="true" />
+
+</Node>

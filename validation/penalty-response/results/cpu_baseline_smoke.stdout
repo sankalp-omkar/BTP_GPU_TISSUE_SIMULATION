@@ -1,0 +1,75 @@
+[INFO]    [runSofa] PluginRepository paths = D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem/bin;D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem/plugins;D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem/bin
+[INFO]    [runSofa] DataRepository paths = D:/OneDrive/Documents/SEM7/BTP/sofa/share;D:/OneDrive/Documents/SEM7/BTP/sofa/examples;D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem;D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem;D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem
+[INFO]    [runSofa] runSofaDataRepository paths = D:/OneDrive/Documents/SEM7/BTP/sofa/applications/projects/runSofa/resources;D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem
+[INFO]    [GUIManager] Registered batch as a GUI.
+[INFO]    [runSofa] Loading automatically plugin list in D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem/bin/plugin_list.conf.default
+[INFO]    [PluginManager] Loaded plugin: D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem/bin/Sofa.Component.ODESolver.Forward.dll
+[INFO]    [PluginManager] Loaded plugin: D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem/bin/Sofa.Component.ODESolver.Backward.dll
+[INFO]    [PluginManager] Loaded plugin: D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem/bin/Sofa.Component.IO.Mesh.dll
+[INFO]    [PluginManager] Loaded plugin: D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem/bin/Sofa.Component.Playback.dll
+[INFO]    [PluginManager] Loaded plugin: D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem/bin/Sofa.Component.SceneUtility.dll
+[INFO]    [PluginManager] Loaded plugin: D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem/bin/Sofa.Component.Topology.Container.Constant.dll
+[INFO]    [PluginManager] Loaded plugin: D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem/bin/Sofa.Component.Topology.Container.Dynamic.dll
+[INFO]    [PluginManager] Loaded plugin: D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem/bin/Sofa.Component.Topology.Container.Grid.dll
+[INFO]    [PluginManager] Loaded plugin: D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem/bin/Sofa.Component.Topology.Mapping.dll
+[INFO]    [PluginManager] Loaded plugin: D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem/bin/Sofa.Component.Visual.dll
+[INFO]    [PluginManager] Loaded plugin: D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem/bin/Sofa.Component.LinearSystem.dll
+[INFO]    [PluginManager] Loaded plugin: D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem/bin/Sofa.Component.LinearSolver.Iterative.dll
+[INFO]    [PluginManager] Loaded plugin: D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem/bin/Sofa.Component.Mass.dll
+[INFO]    [PluginManager] Loaded plugin: D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem/bin/Sofa.Component.Mapping.Linear.dll
+[INFO]    [PluginManager] Loaded plugin: D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem/bin/Sofa.Component.Mapping.NonLinear.dll
+[INFO]    [PluginManager] Loaded plugin: D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem/bin/Sofa.Component.StateContainer.dll
+[INFO]    [PluginManager] Loaded plugin: D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem/bin/Sofa.Component.SolidMechanics.Spring.dll
+[INFO]    [PluginManager] Loaded plugin: D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem/bin/Sofa.Component.SolidMechanics.FEM.Elastic.dll
+[INFO]    [PluginManager] Loaded plugin: D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem/bin/Sofa.Component.SolidMechanics.FEM.HyperElastic.dll
+[INFO]    [PluginManager] Loaded plugin: D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem/bin/Sofa.Component.SolidMechanics.TensorMass.dll
+[INFO]    [PluginManager] Loaded plugin: D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem/bin/Sofa.Component.Constraint.Lagrangian.Model.dll
+[INFO]    [PluginManager] Loaded plugin: D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem/bin/Sofa.Component.Constraint.Lagrangian.Correction.dll
+[INFO]    [PluginManager] Loaded plugin: D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem/bin/Sofa.Component.Constraint.Lagrangian.Solver.dll
+[INFO]    [PluginManager] Loaded plugin: D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem/bin/Sofa.Component.Constraint.Lagrangian.dll
+[INFO]    [PluginManager] Loaded plugin: D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem/bin/Sofa.Component.Constraint.Projective.dll
+[INFO]    [PluginManager] Loaded plugin: D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem/bin/Sofa.Component.MechanicalLoad.dll
+[INFO]    [PluginManager] Loaded plugin: D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem/bin/Sofa.Component.Collision.Geometry.dll
+[INFO]    [PluginManager] Loaded plugin: D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem/bin/Sofa.Component.Collision.Detection.Algorithm.dll
+[INFO]    [PluginManager] Loaded plugin: D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem/bin/Sofa.Component.Collision.Detection.Intersection.dll
+[INFO]    [PluginManager] Loaded plugin: D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem/bin/Sofa.Component.Collision.Response.Mapper.dll
+[INFO]    [PluginManager] Loaded plugin: D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem/bin/Sofa.Component.Collision.Response.Contact.dll
+[INFO]    [PluginManager] Loaded plugin: D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem/bin/Sofa.Component.Setting.dll
+[INFO]    [PluginManager] Loaded plugin: D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem/bin/Sofa.Component.Engine.Select.dll
+[INFO]    [PluginManager] Loaded plugin: D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem/bin/Sofa.Component.Engine.Transform.dll
+[INFO]    [PluginManager] Loaded plugin: D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem/bin/Sofa.GL.Component.Rendering2D.dll
+[INFO]    [PluginManager] Loaded plugin: D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem/bin/Sofa.GL.Component.Rendering3D.dll
+[INFO]    [PluginManager] Loaded plugin: D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem/bin/Sofa.GUI.Component.dll
+[INFO]    [PluginManager] Loaded plugin: D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem/bin/Sofa.GUI.Batch.dll
+[INFO]    [GUIManager] Registered glfw as a GUI.
+[INFO]    [PluginManager] Loaded plugin: D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem/bin/SofaGLFW.dll
+[INFO]    [GUIManager] Registered imgui as a GUI.
+[INFO]    [PluginManager] Loaded plugin: D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem/bin/SofaImGui.dll
+[INFO]    [SofaCUDA] C++ standard = 201703
+[INFO]    [SofaCUDA] CUDA: 1 device(s) found.
+[INFO]    [SofaCUDA] CUDA:  0 : "NVIDIA GeForce RTX 4050 Laptop GPU", 5080/6140 MB, 160 cores, revision 8.9
+[INFO]    [SofaCUDA] CUDA: Using device 0 : "NVIDIA GeForce RTX 4050 Laptop GPU"
+[INFO]    [PluginManager] Loaded plugin: D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem/bin/SofaCUDA.Core.dll
+[INFO]    [PluginManager] Loaded plugin: D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem/bin/SofaCUDA.Component.dll
+[INFO]    [PluginManager] Loaded plugin: D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem/bin/SofaCUDA.dll
+[INFO]    [PluginManager] Loaded plugin: D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem/bin/SofaGpuCollision.dll
+[INFO]    [PluginManager] 44 plugins have been loaded from D:/OneDrive/Documents/SEM7/BTP/sofa/out/build/gpu-fem/bin/plugin_list.conf.default
+[INFO]    [SceneCheckerVisitor] Validating node "root" with checks: [SceneCheckCollisionPipelineAndModels, SceneCheckCollisionResponse, SceneCheckDeprecatedComponents, SceneCheckDuplicatedName, SceneCheckEmptyNodeName, SceneCheckMapping, SceneCheckMissingRequiredPlugin, SceneCheckUsingAlias]
+[WARNING] [SceneCheckCollisionResponse] Using PenalityContactForceField, the contactStiffness should be defined for each CollisionModel  
+
+[WARNING] [SceneCheckMissingRequiredPlugin] This scene is using component defined in plugins but is not importing the required plugins.  
+  Your scene may not work on a sofa environment with different pre-loaded plugins.  
+  To fix your scene and remove this warning you just need to cut & paste the following lines at the beginning of your scene:   
+  <RequiredPlugin name="Sofa.Component.Topology.Container.Constant"/> <!-- Needed to use components [MeshTopology] -->  
+  <RequiredPlugin name="Sofa.Component.Visual"/> <!-- Needed to use components [VisualStyle] -->  
+
+[INFO]    [SceneCheckerVisitor] Finished validating node "root".
+[INFO]    [BatchGUI] Computing 10 iterations.  
+
+[INFO]    [BatchGUI] Processing.  
+
+[###########---------------------------------------] 2/10[#####################-----------------------------] 4/10[###############################-------------------] 6/10[#########################################---------] 8/10[##############################################----] 9/10[INFO]    [BatchGUI] 10 iterations done in 0.224416 s ( 44.56 FPS).  
+
+[INFO]    [BatchGUI] 10 iterations done in 0.224416 s ( 44.56 FPS).  
+
+[##################################################] 10/10

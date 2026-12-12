@@ -1,0 +1,107 @@
+﻿<?xml version="1.0" ?>
+<!-- Combined BTP scene: GPU FEM + GPU collision detection/penalty response + Akshit's GPU tearing. -->
+<Node name="root" gravity="0 0 0" dt="0.01" animate="0">
+    <RequiredPlugin pluginName="Sofa.Component.Constraint.Projective" />
+    <RequiredPlugin pluginName="Sofa.Component.Collision.Detection.Intersection" />
+    <RequiredPlugin pluginName="Sofa.Component.Collision.Geometry" />
+    <RequiredPlugin pluginName="Sofa.Component.Topology.Container.Constant" />
+    <RequiredPlugin pluginName="Sofa.Component.Engine.Select" />
+    <RequiredPlugin pluginName="Sofa.Component.IO.Mesh" />
+    <RequiredPlugin pluginName="Sofa.Component.LinearSolver.Iterative" />
+    <RequiredPlugin pluginName="Sofa.Component.Mapping.Linear" />
+    <RequiredPlugin pluginName="Sofa.Component.Mass" />
+    <RequiredPlugin pluginName="Sofa.Component.ODESolver.Backward" />
+    <RequiredPlugin pluginName="Sofa.Component.SolidMechanics.FEM.Elastic" />
+    <RequiredPlugin pluginName="Sofa.Component.Topology.Container.Dynamic" />
+    <RequiredPlugin pluginName="Sofa.Component.Topology.Container.Grid" />
+    <RequiredPlugin pluginName="Sofa.Component.Visual" />
+    <RequiredPlugin pluginName="Sofa.GL.Component.Rendering3D" />
+    <RequiredPlugin pluginName="SofaCUDA.Component" />
+    <RequiredPlugin pluginName="SofaGpuCollision" />
+
+    <!-- Match Akshit's oblique view and enable the engine's cut overlay. -->
+    <VisualStyle displayFlags="showVisual showBehaviorModels" />
+    <DefaultAnimationLoop />
+    <DefaultVisualManagerLoop />
+    <InteractiveCamera name="camera" position="33 9 39" lookAt="0 0 0" zNear="0.1" zFar="200" />
+
+    <GpuCollisionPipeline skipGpuBoundingTrees="true" />
+    <GpuCollisionBroadPhase enableGPU="true" allowCPUFallback="false"
+                            logBackendStatus="true" useObjectAabbCulling="true"
+                            testGpuModelBoxes="false" aabbPadding="0.3" />
+    <GpuCollisionNarrowPhase enableGPU="true" allowCPUFallback="false"
+                             logBackendStatus="true" useDenseGrid="true"
+                             useDirectDevicePositions="true" minGPUPairCount="1"
+                             useFeatureBasedProximity="true"
+                             gridMinX="-11" gridMinY="-8" gridMinZ="-1"
+                             gridMaxX="11" gridMaxY="15" gridMaxZ="1"
+                             gridResolutionX="48" gridResolutionY="48" gridResolutionZ="8"
+                             contactDistance="0.3" maxCandidatePairs="500000"
+                             copyContactsToHost="false" proximityKeepContactsOnDevice="true" />
+    <LocalMinDistance alarmDistance="0.4" contactDistance="0.3" angleCone="0" />
+
+    <!-- Match Akshit's reference mechanics exactly: 201 x 201 vertices over
+         the same 20 x 14 sheet. This keeps crack-edge spacing and stress
+         sampling comparable while the collision pipeline remains GPU-based. -->
+    <RegularGridTopology name="tissueGrid" n="201 201 1" min="-10 -7 0" max="10 7 0" />
+
+    <!-- Same CUDA blade path as Akshit's reference scene. -->
+    <Node name="Knife">
+        <MeshOBJLoader name="bladeLoader" filename="blade.obj" />
+        <MeshTopology name="bladeTopology" src="@bladeLoader" />
+        <MechanicalObject name="bladeDOF" template="CudaVec3f" position="@bladeLoader.position" />
+        <TriangleCollisionModel template="CudaVec3f" selfCollision="false" />
+        <Node name="Visual">
+            <CudaVisualModel template="CudaVec3f" diffuse="0.95 0.78 0.12 1"
+                             specular="0 0 0 0" shininess="0"
+                             computeNormals="true" topology="@../bladeTopology" />
+        </Node>
+    </Node>
+
+    <BladeDriver name="bladeDriver" listening="true"
+                 knifeStartY="8" knifeSpeed="2.5" knifeStopY="0"
+                 knifeHoldTime="0" knifeLiftY="1000000000"
+                 logTrajectory="true"
+                 bladeLeftName="" bladeRightName="bladeDOF" />
+
+    <Node name="Tissue">
+        <EulerImplicitSolver name="odesolver" rayleighStiffness="0.1" rayleighMass="0.1" />
+        <CGLinearSolver name="linearSolver" iterations="25" tolerance="1e-6" threshold="1e-6" />
+        <MechanicalObject name="state" template="CudaVec3f" position="@../tissueGrid.position" />
+        <CudaTriangleSetTopologyContainer name="topology" src="@../tissueGrid" />
+        <CudaTriangleSetTopologyModifier name="modifier" />
+        <CudaTriangleSetGeometryAlgorithms name="geoAlgos" template="CudaVec3f" />
+        <UniformMass name="mass" template="CudaVec3f" totalMass="2.0" />
+        <TriangularFEMForceFieldOptim name="fem" template="CudaVec3f"
+                                      youngModulus="50000" poissonRatio="0.3" method="large" />
+        <CudaContactPenaltyForceField name="GPUContactResponse"
+                                      object1="@state" object2="@../Knife/bladeDOF"
+                                      contactDistance="0.3" stiffness="50000"
+                                      useSurfaceNormals="true" planarXYForce="true"
+                                      contactAreaWeighting="false" reportStats="true" />
+        <TriangleCollisionModel template="CudaVec3f" selfCollision="false" />
+        <!-- Same physical bottom support as Akshit's scene; the free top edge
+             is where the descending tool initiates the cut. -->
+        <BoxROI name="fixedBottom" template="CudaVec3f" box="-11 -8 -1 11 -6 1" />
+        <FixedProjectiveConstraint name="fixed" template="CudaVec3f" indices="@fixedBottom.indices" showObject="false" />
+        <CudaTearingEngine name="tearing" template="CudaVec3f" listening="true"
+                           ruptureStress="40" vertexSelectionMethod="0"
+                           enableTearing="true" enableProfiling="false"
+                           maxTearFrames="800" tearStepModulo="1" showFracturePath="true" />
+        <Node name="Visual">
+            <CudaVisualModel template="CudaVec3f" diffuse="0.78 0.24 0.22 1"
+                             specular="0 0 0 0" shininess="0"
+                             computeNormals="true" topology="@../topology" />
+        </Node>
+    </Node>
+</Node>
+
+
+
+
+
+
+
+
+
+

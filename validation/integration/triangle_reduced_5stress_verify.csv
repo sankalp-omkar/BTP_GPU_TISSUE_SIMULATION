@@ -1,0 +1,3 @@
+time,contacts,rows,sweeps,gpu_error,tolerance,warm_started,tiled,check_sweep_error,check_error_over_tolerance,check_max_dlambda_rel,max_overlap_m,max_open_gap_with_force_m,min_lambda_n,max_cone_excess_rel,max_stick_slip_m,lambda_n_sum,lambda_t_sum,reference_sweeps,reference_converged,distance_to_reference_m,normal_impulse_error_rel
+0,2,6,25,5.2777e-05,6e-05,0,1,5.46134e-05,0.910223,3.57572e-05,4.94095e-06,0,0,0,2.61485e-05,0.676267,0.072429,48,1,2.19626e-05,2.28256e-05
+0.005,3,9,10,4.10607e-05,9e-05,0,1,1.46099e-05,0.162333,3.22653e-05,9.08852e-08,5.24982e-06,0,0,0,0.695611,0.104342,11,1,6.45362e-06,1.6822e-05

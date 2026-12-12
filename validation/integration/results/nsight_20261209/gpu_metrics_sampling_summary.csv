@@ -1,0 +1,28 @@
+scene,metric,samples,capture_span_ms,average,maximum
+animated_gpu_deformation,GPC Clock Frequency [MHz],2815,2813.973,2354963365.423090,2355015333.000000
+animated_gpu_deformation,GR Active [Throughput %],2815,2813.973,4.083481,100.000000
+animated_gpu_deformation,SMs Active [Throughput %],2815,2813.973,0.830551,8.000000
+animated_gpu_deformation,SM Issue [Throughput %],2815,2813.973,0.173712,1.000000
+animated_gpu_deformation,Compute Warps in Flight [Throughput %],2815,2813.973,0.190409,2.000000
+animated_gpu_deformation,Sync Copy Engine Active [Throughput %],2815,2813.973,3.435169,100.000000
+animated_gpu_deformation,Async Copy Engine Active 0 [Throughput %],2815,2813.973,0.200000,97.000000
+animated_gpu_deformation,PCIe RX Throughput [Throughput %],2815,2813.973,0.445826,32.000000
+animated_gpu_deformation,PCIe TX Throughput [Throughput %],2815,2813.973,1.004618,3.000000
+contact_100x100,GPC Clock Frequency [MHz],199,197.962,2354998835.824121,2355011333.000000
+contact_100x100,GR Active [Throughput %],199,197.962,0.000000,0.000000
+contact_100x100,SMs Active [Throughput %],199,197.962,0.000000,0.000000
+contact_100x100,SM Issue [Throughput %],199,197.962,0.000000,0.000000
+contact_100x100,Compute Warps in Flight [Throughput %],199,197.962,0.000000,0.000000
+contact_100x100,Sync Copy Engine Active [Throughput %],199,197.962,51.874372,100.000000
+contact_100x100,Async Copy Engine Active 0 [Throughput %],199,197.962,50.758794,100.000000
+contact_100x100,PCIe RX Throughput [Throughput %],199,197.962,0.246231,1.000000
+contact_100x100,PCIe TX Throughput [Throughput %],199,197.962,1.000000,1.000000
+triangle_gpu_fem_constraint_tearing,GPC Clock Frequency [MHz],199,197.998,2355000018.432161,2355005667.000000
+triangle_gpu_fem_constraint_tearing,GR Active [Throughput %],199,197.998,0.000000,0.000000
+triangle_gpu_fem_constraint_tearing,SMs Active [Throughput %],199,197.998,0.000000,0.000000
+triangle_gpu_fem_constraint_tearing,SM Issue [Throughput %],199,197.998,0.000000,0.000000
+triangle_gpu_fem_constraint_tearing,Compute Warps in Flight [Throughput %],199,197.998,0.000000,0.000000
+triangle_gpu_fem_constraint_tearing,Sync Copy Engine Active [Throughput %],199,197.998,0.000000,0.000000
+triangle_gpu_fem_constraint_tearing,Async Copy Engine Active 0 [Throughput %],199,197.998,0.005025,1.000000
+triangle_gpu_fem_constraint_tearing,PCIe RX Throughput [Throughput %],199,197.998,0.291457,1.000000
+triangle_gpu_fem_constraint_tearing,PCIe TX Throughput [Throughput %],199,197.998,1.000000,1.000000

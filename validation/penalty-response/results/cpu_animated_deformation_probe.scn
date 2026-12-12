@@ -1,0 +1,96 @@
+<?xml version="1.0" ?>
+<!-- CPU-only visual baseline for animated_gpu_deformation.scn.
+     Uses SOFA's standard collision pipeline and penalty-contact response. -->
+<Node name="root" gravity="0 0 0" dt="0.02">
+    <RequiredPlugin name="Sofa.Component.Collision.Detection.Algorithm" />
+    <RequiredPlugin name="Sofa.Component.Collision.Detection.Intersection" />
+    <RequiredPlugin name="Sofa.Component.Collision.Geometry" />
+    <RequiredPlugin name="Sofa.Component.Collision.Response.Contact" />
+    <RequiredPlugin name="Sofa.Component.Constraint.Projective" />
+    <RequiredPlugin name="Sofa.Component.LinearSolver.Iterative" />
+    <RequiredPlugin name="Sofa.Component.Mass" />`r`n    <RequiredPlugin name="Sofa.Component.IO.Mesh" />
+    <RequiredPlugin name="Sofa.Component.Mapping.Linear" />
+    <RequiredPlugin name="Sofa.Component.Mapping.NonLinear" />
+    <RequiredPlugin name="Sofa.Component.ODESolver.Backward" />
+    <RequiredPlugin name="Sofa.Component.SolidMechanics.FEM.Elastic" />
+    <RequiredPlugin name="Sofa.Component.StateContainer" />
+    <RequiredPlugin name="Sofa.Component.Topology.Container.Dynamic" />
+    <RequiredPlugin name="Sofa.Component.Topology.Container.Grid" />
+    <RequiredPlugin name="Sofa.Component.Topology.Container.Constant" />
+    <RequiredPlugin name="Sofa.Component.Visual" />
+    <RequiredPlugin name="Sofa.GL.Component.Rendering3D" />
+
+    <VisualStyle displayFlags="showVisual showCollisionModels" />
+    <DefaultAnimationLoop />
+    <DefaultVisualManagerLoop />
+
+    <CollisionPipeline verbose="0" />
+    <BruteForceBroadPhase />
+    <BVHNarrowPhase />
+    <MinProximityIntersection alarmDistance="0.15" contactDistance="0.05" />
+    <CollisionResponse response="PenalityContactForceField" />
+
+    <InteractiveCamera name="camera" position="0 1 24" lookAt="0 0 0"
+                       fieldOfView="42" zNear="0.1" zFar="100" />
+
+    <!-- Match the GPU deformation demo's 61 x 43, 20 x 14 tissue sheet. -->
+    <RegularGridTopology name="tissueGrid" n="61 43 1" min="-10 -7 0" max="10 7 0" />
+
+    <!-- Same probe mesh, initial pose and motion as the GPU deformation scene,
+         represented with CPU Vec3/Rigid3 states and SOFA's stock response. -->
+    <Node name="Tool">
+        <EulerImplicitSolver name="toolOde" rayleighStiffness="0.1" rayleighMass="0.1" />
+        <CGLinearSolver name="toolLinearSolver" iterations="20"
+                        tolerance="1e-6" threshold="1e-8" />
+        <MechanicalObject name="rigid" template="Rigid3"
+                          position="0 0 0  -0.5 0 0 0.8660254" />
+        <UniformMass template="Rigid3" totalMass="0.5" />
+        <LinearMovementProjectiveConstraint name="toolTrajectory" template="Rigid3"
+            indices="0" keyTimes="0 0.4 0.8 1.0 1.2 1.6 2.0"
+            movements="0 0 0 0 0 0
+                       0 0 -0.05 0 0 0
+                       0 0 -0.18 0 0 0
+                       0 0 -0.40 0 0 0
+                       0 0 -0.55 0 0 0
+                       0 0 0.15 0 0 0
+                       0 0 0.35 0 0 0" />
+        <Node name="Surface">
+            <MechanicalObject name="dofs" template="Vec3"
+                position="0 0 0.35  0.4 0 0.95  0.346410 0.2 0.95  0.2 0.346410 0.95  0 0.4 0.95  -0.2 0.346410 0.95  -0.346410 0.2 0.95  -0.4 0 0.95  -0.346410 -0.2 0.95  -0.2 -0.346410 0.95  0 -0.4 0.95  0.2 -0.346410 0.95  0.346410 -0.2 0.95  0.4 0 4.8  0.346410 0.2 4.8  0.2 0.346410 4.8  0 0.4 4.8  -0.2 0.346410 4.8  -0.346410 0.2 4.8  -0.4 0 4.8  -0.346410 -0.2 4.8  -0.2 -0.346410 4.8  0 -0.4 4.8  0.2 -0.346410 4.8  0.346410 -0.2 4.8  0 0 4.8" />
+            <MeshTopology name="topology" triangles="0 1 2  0 2 3  0 3 4  0 4 5  0 5 6  0 6 7  0 7 8  0 8 9  0 9 10  0 10 11  0 11 12  0 12 1  1 2 14  1 14 13  2 3 15  2 15 14  3 4 16  3 16 15  4 5 17  4 17 16  5 6 18  5 18 17  6 7 19  6 19 18  7 8 20  7 20 19  8 9 21  8 21 20  9 10 22  9 22 21  10 11 23  10 23 22  11 12 24  11 24 23  12 1 13  12 13 24  25 13 14  25 14 15  25 15 16  25 16 17  25 17 18  25 18 19  25 19 20  25 20 21  25 21 22  25 22 23  25 23 24  25 24 13" />
+            <RigidMapping template="Rigid3,Vec3" globalToLocalCoords="true" />
+            <Node name="Visual">
+                <OglModel name="probeVisual" color="1 0.78 0.08 1" />
+                <IdentityMapping input="@../dofs" output="@probeVisual" />
+            </Node>
+        </Node>
+        <Node name="ContactTip">
+            <MechanicalObject name="tip" template="Vec3" position="0 0 0.35" />
+            <MeshExporter name="toolTipExport" format="vtk" filename="D:/OneDrive/Documents/SEM7/BTP/sofa/validation/penalty-response/results/cpu_tip" printLog="false" exportEveryNumberOfSteps="50" exportAtBegin="true" position="@tip.position" />`r`n            <PointCollisionModel name="tipCollision" contactStiffness="1000"
+                                 moving="1" simulated="1" />
+            <RigidMapping template="Rigid3,Vec3" globalToLocalCoords="true" />
+        </Node>
+    </Node>
+
+    <Node name="Tissue">
+        <EulerImplicitSolver name="odesolver" rayleighStiffness="0.1" rayleighMass="0.1" />
+        <CGLinearSolver name="linearSolver" iterations="30"
+                        tolerance="1e-6" threshold="1e-8" />
+        <MechanicalObject name="dofs" template="Vec3" position="@../tissueGrid.position" />
+        <TriangleSetTopologyContainer name="topology" src="@../tissueGrid" />
+        <TriangleSetTopologyModifier name="topologyModifier" />
+        <TriangleSetGeometryAlgorithms name="geometry" template="Vec3" />
+        <DiagonalMass name="mass" template="Vec3,Vec3" massDensity="0.15" />
+        <TriangularFEMForceField name="fem" template="Vec3"
+                                 youngModulus="300" poissonRatio="0.3" method="large" />
+        <TriangleCollisionModel name="tissueCollision" selfCollision="false"
+                                contactStiffness="1000" moving="1" simulated="1" />
+        <!-- Same supported edge (last grid row) as the GPU deformation scene. -->
+        <MeshExporter name="stateExport" format="vtk" filename="D:/OneDrive/Documents/SEM7/BTP/sofa/validation/penalty-response/results/cpu_tissue" printLog="false" exportEveryNumberOfSteps="50" exportAtBegin="true" position="@dofs.position" />`r`n        <FixedProjectiveConstraint name="fixedEdge"
+                                   indices="2562 2563 2564 2565 2566 2567 2568 2569 2570 2571 2572 2573 2574 2575 2576 2577 2578 2579 2580 2581 2582 2583 2584 2585 2586 2587 2588 2589 2590 2591 2592 2593 2594 2595 2596 2597 2598 2599 2600 2601 2602 2603 2604 2605 2606 2607 2608 2609 2610 2611 2612 2613 2614 2615 2616 2617 2618 2619 2620 2621 2622" />
+        <Node name="Visual">
+            <OglModel name="surface" color="0.12 0.72 0.28 1" />
+            <IdentityMapping input="@../dofs" output="@surface" />
+        </Node>
+    </Node>
+</Node>

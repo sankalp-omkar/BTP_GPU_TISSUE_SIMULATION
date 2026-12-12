@@ -1,0 +1,112 @@
+<?xml version="1.0" ?>
+<Node name="root" gravity="0 0 0" dt="0.01">    <RequiredPlugin pluginName="Sofa.Component.Constraint.Projective" />
+    <RequiredPlugin pluginName="Sofa.Component.Collision.Detection.Intersection" />
+    <RequiredPlugin pluginName="Sofa.Component.Collision.Geometry" />
+    <RequiredPlugin pluginName="Sofa.Component.Topology.Container.Constant" />
+    <RequiredPlugin pluginName="Sofa.Component.Engine.Select" />
+    <RequiredPlugin pluginName="Sofa.Component.IO.Mesh" />
+    <RequiredPlugin pluginName="Sofa.Component.LinearSolver.Iterative" />
+    <RequiredPlugin pluginName="Sofa.Component.Mapping.Linear" />
+    <RequiredPlugin pluginName="Sofa.Component.Mass" />
+    <RequiredPlugin pluginName="Sofa.Component.ODESolver.Backward" />
+    <RequiredPlugin pluginName="Sofa.Component.SolidMechanics.FEM.Elastic" />
+    <RequiredPlugin pluginName="Sofa.Component.Topology.Container.Dynamic" />
+    <RequiredPlugin pluginName="Sofa.Component.Topology.Container.Grid" />
+    <RequiredPlugin pluginName="Sofa.Component.Visual" />
+    <RequiredPlugin pluginName="Sofa.GL.Component.Rendering3D" />
+    <RequiredPlugin name="SofaCUDA.Component" />
+    <RequiredPlugin name="Sofa.Component.Constraint.Projective" />
+    <RequiredPlugin name="Sofa.Component.IO.Mesh" />
+    <RequiredPlugin name="Sofa.Component.SolidMechanics.FEM.Elastic" />
+    <RequiredPlugin name="Sofa.Component.Topology.Container.Dynamic" />
+    <RequiredPlugin name="Sofa.Component.Topology.Container.Grid" />
+    <RequiredPlugin name="Sofa.Component.Mass" />
+    <RequiredPlugin name="Sofa.Component.ODESolver.Backward" />
+    <RequiredPlugin name="Sofa.Component.LinearSolver.Iterative" />
+    <RequiredPlugin name="Sofa.Component.Engine.Select" />
+    <RequiredPlugin name="Sofa.Component.Visual" />
+    <RequiredPlugin name="Sofa.GL.Component.Rendering3D" />
+
+    <VisualStyle displayFlags="showVisual showBehaviorModels" />
+    <DefaultAnimationLoop name="loop" />
+
+    <RegularGridTopology name="grid" n="201 201 1" min="-10 -7 0" max="10 7 0" />
+
+    <InteractiveCamera name="cam" position="22 6 26" lookAt="0 -2 0" zNear="0.1" zFar="200" />
+
+    <!-- Knife blade: a CUDA DOF + CudaVisualModel (NOT an OglModel - CPU-GL
+         updates corrupt the tissue's CUDA-GL interop). The engine drives this
+         DOF every animation step so the knife visibly descends and its tip
+         sticks out normal to the sheet plane.
+         NOTE: this node is parsed BEFORE the Tissue node so that the contact
+         force field inside Tissue can link to bladeDOF at parse time
+         (PairInteractionForceField::canCreate resolves object1/object2
+         immediately - forward references fail scene creation). -->
+    <Node name="Knife">
+        <MeshOBJLoader name="bladeLoader" filename="D:/OneDrive/Documents/SEM7/BTP/SOFACUDA_TEARING_PLUGIN/SofaCUDA/scenes/blade.obj" />
+        <MeshTopology name="bladeTopo" src="@bladeLoader" />
+        <MechanicalObject name="bladeDOF" template="CudaVec3f" position="@bladeLoader.position" />
+        <Node name="Visu">
+            <CudaVisualModel template="CudaVec3f" diffuse="0.95 0.85 0.1 1.0" computeNormals="true" topology="@../bladeTopo" />
+        </Node>
+    </Node>
+
+    <!-- Soft tissue block (CUDA). Verified stable on its own (0 tears, no
+         gravity load). All cutting stress comes from the tool's penalty
+         contact; the sequential fracture march propagates the cut. -->
+    <Node name="Tissue">
+        <EulerImplicitSolver name="odesolver" rayleighStiffness="0.1" rayleighMass="0.1" />
+        <CGLinearSolver name="linearSolver" iterations="25" tolerance="1e-6" threshold="1e-6" />
+
+        <MechanicalObject name="state" template="CudaVec3f" position="@../grid.position" />
+        <CudaTriangleSetTopologyContainer name="topology" src="@../grid" />
+        <CudaTriangleSetTopologyModifier name="modifier" />
+        <CudaTriangleSetGeometryAlgorithms name="geoAlgos" template="CudaVec3f" />
+
+        <UniformMass name="mass" template="CudaVec3f" totalMass="2.0" />
+
+        <TriangularFEMForceFieldOptim name="fem" template="CudaVec3f"
+                                      youngModulus="50000" poissonRatio="0.3"
+                                      method="large" />
+        <!-- NO TriangularBendingSprings here: it only instantiates for double
+             precision in this build, so on this CudaVec3f node it was NEVER
+             created (2 errors every run: "Object type TriangularBendingSprings<>
+             was not created" + "Node initialization failed"). The sheet has
+             always run without bending; the line is omitted rather than
+             requested-and-failed. -->
+
+        <!-- Tool contact response: SOFA's penalty-contact model
+             (PenalityContactForceField) computed on the GPU between the tissue
+             vertices and the blade's sphere-swept points. This replaces the old
+             band-selection knife-force kernel: the stress now arises purely
+             from geometric penetration of the actual tool. -->
+        <CudaSphereContactForceField name="toolContact" object1="@state" object2="@../Knife/bladeDOF"
+                                     radius="0.5" contactDistance="0.3" contactStiffness="50000" />
+
+        <!-- Stress-based cutting: the contact stress is detected by K1-K5 on
+             the GPU, and the sequential fracture march (over the precomputed
+             adjacency) propagates the crack. maxTearFrames is a safety bound. -->
+        <CudaTearingEngine name="tearing" template="CudaVec3f"
+                           listening="true"
+                           ruptureStress="40"
+                           vertexSelectionMethod="0"
+                           enableTearing="true"
+
+                           enableProfiling="true"
+                           maxTearFrames="800"
+
+ />
+        <BladeDriver name="bladeDriver" listening="true" knifeStartY="8" knifeSpeed="2.5" knifeStopY="0" bladeRightName="bladeDOF" />
+
+        <!-- Fix the bottom edge so the block stays put -->
+        <BoxROI name="boxROI" template="CudaVec3f" box="-11 -8 -1  11 -6 1" />
+        <FixedProjectiveConstraint name="fixed" template="CudaVec3f" indices="@boxROI.indices" />
+
+        <Node name="VisualNode">
+            <CudaVisualModel template="CudaVec3f" diffuse="0.9 0.2 0.2 1.0" computeNormals="true" topology="@../topology" />
+        </Node>
+    </Node>
+</Node>
+
+
+

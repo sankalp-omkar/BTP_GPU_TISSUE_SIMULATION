@@ -1,0 +1,85 @@
+<?xml version="1.0" ?>
+<!--
+  less_triangles.scn
+  ------------------
+  Minimal GPU (CudaVec3f) scene with exactly 4 triangles, derived from
+  TriangularFEMForceFieldOptim_tissue100x100_gpu.scn.
+
+  Grid layout  (RegularGridTopology  n="3 2 1", min/max -> 10x10 patch):
+
+    y=10  [3]---[4]---[5]   <- fixed (FixedProjectiveConstraint)
+           |  \ |  \ |
+    y= 0  [0]---[1]---[2]   <- free (sags under gravity)
+
+  Node indices (row-major, ix + iy*nx):
+    ix=0,iy=0 -> 0  (0,  0, 0)
+    ix=1,iy=0 -> 1  (5,  0, 0)
+    ix=2,iy=0 -> 2  (10, 0, 0)
+    ix=0,iy=1 -> 3  (0, 10, 0)
+    ix=1,iy=1 -> 4  (5, 10, 0)
+    ix=2,iy=1 -> 5  (10,10, 0)
+
+  Triangles (2 per quad, left-to-right):
+    quad(0,0): [0,1,4] and [0,4,3]
+    quad(1,0): [1,2,5] and [1,5,4]
+
+  All material parameters match the 100x100 GPU benchmark scene so that
+  the debug force vectors are directly comparable.
+-->
+<Node name="root" gravity="0 -9 -1" dt="0.01">
+
+    <!-- ------------------------------------------------------------------ -->
+    <!-- Required plugins (same set as the 100x100 GPU benchmark)           -->
+    <!-- ------------------------------------------------------------------ -->
+    <RequiredPlugin pluginName="Sofa.Component.LinearSolver.Iterative"/>  <!-- CGLinearSolver -->
+    <RequiredPlugin pluginName="Sofa.Component.ODESolver.Backward"/>       <!-- EulerImplicitSolver -->
+    <RequiredPlugin pluginName="Sofa.Component.Topology.Container.Dynamic"/><!-- TriangleSet* -->
+    <RequiredPlugin pluginName="Sofa.Component.Topology.Container.Grid"/>  <!-- RegularGridTopology -->
+    <RequiredPlugin pluginName="Sofa.Component.Visual"/>                   <!-- VisualStyle -->
+    <RequiredPlugin pluginName="Sofa.GL.Component.Rendering3D"/>           <!-- OglModel -->
+    <RequiredPlugin pluginName="SofaCUDA"/>                                <!-- CudaVec3f components -->
+
+    <VisualStyle displayFlags="showBehaviorModels showWireframe showForceFields" />
+
+    <DefaultAnimationLoop />
+    <DefaultVisualManagerLoop />
+
+    <!-- ------------------------------------------------------------------ -->
+    <!-- Shared topology: 3x2 point grid -> 4 triangles                     -->
+    <!-- ------------------------------------------------------------------ -->
+    <RegularGridTopology name="tissue" n="3 2 1" min="0 0 0" max="10 10 0" />
+
+    <!-- ------------------------------------------------------------------ -->
+    <!-- GPU simulation node                                                 -->
+    <!-- ------------------------------------------------------------------ -->
+    <Node name="TriangularFEMForceFieldOptim-GPU-4tri">
+        <EulerImplicitSolver name="odesolver" rayleighStiffness="0.1" rayleighMass="0.1" />
+        <CGLinearSolver name="linearsolver" iterations="20" tolerance="1.0e-6" threshold="1.0e-6" />
+
+        <!-- 6 nodes total (3 columns x 2 rows) -->
+        <MechanicalObject name="dofs" position="@../tissue.position" template="CudaVec3f" />
+
+        <TriangleSetTopologyContainer name="Container" src="@../tissue" />
+        <TriangleSetTopologyModifier  name="Modifier" />
+        <TriangleSetGeometryAlgorithms name="GeomAlgo" template="CudaVec3f" />
+
+        <!-- mass: same density as the 100x100 benchmark -->
+        <DiagonalMass massDensity="0.15" template="CudaVec3f,CudaVec3f" />
+
+        <!-- fix the top row: nodes 3, 4, 5 (iy=1, all ix) -->
+        <FixedProjectiveConstraint indices="3 4 5" />
+
+        <!-- FEM: identical material parameters to the 100x100 GPU benchmark -->
+        <TriangularFEMForceFieldOptim name="FEM"
+            youngModulus="600"
+            poissonRatio="0.3"
+            method="large"
+            template="CudaVec3f" />
+
+        <Node name="Visu">
+            <OglModel name="Visual" color="green" />
+            <IdentityMapping input="@../dofs" output="@Visual" />
+        </Node>
+    </Node>
+
+</Node>

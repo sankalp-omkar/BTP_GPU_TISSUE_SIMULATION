@@ -1,0 +1,269 @@
+<?xml version="1.0" ?>
+<!-- ============================================================================
+AKSHIT-STYLE TEARING DEMO: a knife PIERCING tissue - the official InfinyTech3D engine (red)
+vs our GPU engine (blue) - the same tear, START to SETTLED STATE.
+====================================================================================
+Two IDENTICAL soft tissue sheets (41x41 grid = 3200 triangles each, E=300,
+poisson 0.3, totalMass 2.0, 20x14 units, centres x=-13 / x=+13) HANGING under
+gravity 200 from their clamped TOP edges. ONE BladeDriver moves BOTH knife
+blades along ONE shared trajectory, evaluated once per step and applied to
+both, so the two tools are IDENTICAL IN TIME:
+
+    DESCEND  from tip-y=9 at 2.5 units/s, onto the sheet's mid-top
+    PARK     at tip-y=5, ~2 units INSIDE the tissue
+    HOLD     0.3 s
+    STAY     the blade remains embedded, holding the cut open
+
+Why the blade STAYS (the honest physics of this demo, measured over every
+variant): a crack only stays open while something holds it. Interior
+vertical cracks CLOSE again once the blade withdraws (openings fall back
+to 0.06); cracks pressed into the clamped strip can never open (pinned
+material cannot sag); and a crack that REACHES A FREE BORDER - while the
+most dramatic looking - diverges at settle: the incise's last cut edge
+lands ON the border where SOFA's InciseAlongEdgeList side-assignment is
+degenerate, and float vs double picks different triangle sides (measured
+via the [flap-state] crackPairs dump: identical rest entries, positions
+to 0.02, yet the GPU's new point hangs with the flap while the official's
+stays with the sheet - a chaos the scene cannot symmetrize). The EMBEDDED
+blade is the surgical reality (a tool holding a cut open, like a
+retractor) AND makes the post-tear state contact-dominated = deterministic:
+both cracks relax onto the SAME wedge geometry and stay there.
+
+Each blade is a sphere-swept penalty contact (radius 0.5, d0 0.3,
+ks 50000) that loads its sheet until the engine tears ONCE
+(oneTearMode="1" / maxTearFrames="1" showFracturePath="0"). The gravity stress plateaus ~2.5
+at the clamps (safely under the threshold); the blade's wedge crosses it
+at the pierce point: stressThreshold="8" (official scale) / ruptureStress="0.054"
+(GPU detector scale - the same ~148:1 ratio as tearing_one_tear_each,
+same material).
+
+  LEFT  (red)   = the VERBATIM InfinyTech3D TearingEngine (their FEM, their
+            detection) via the instrumentation wrapper (oneTearMode="1":
+            the clean replication of their stages 4-9 + stop after the first
+            fracture). Vec3d. computePrincipalStress="1" on their FEM is
+            REQUIRED (without it their stages 1-3 read zeros).
+  RIGHT (blue)  = our CudaTearingEngine (K1-K5 + crack walk + split/incise).
+            CudaVec3f. THE SAME FORCE LAW as the official sheet (the official
+            TriangularFEMForceField registered for CudaVec3f; the optim FEM
+            stays only as the engine's stress DETECTOR at youngModulus=1.0,
+            with ruptureStress scaled to its stress scale). officialDirection="1":
+            the wrapper publishes the official engine's final incised chain
+            (trimmed to a connected vertex-walk - the same criterion their
+            InciseAlongEdgeList applies) and our engine incises THAT chain -
+            the identical cut by construction (the twins share the grid
+            numbering).
+
+  The blade contacts are TWINS by construction: CudaSphereContactForceField
+  (GPU) and CpuSphereContactForceField (CPU) implement the same penalty law
+  (the CPU one is the exact double-precision port of the CUDA kernel,
+  sequential = deterministic). The per-vertex contact-weakness handoff is
+  wired on BOTH sides: the GPU engine feeds its weakness buffer to the CUDA
+  contact; the wrapper recomputes the same measure from the live topology
+  every frame and feeds the CPU contact - the crack faces are traction-free
+  on both sheets equally. fragmentCleanup="0" on the wrapper: the two
+  incises can isolate slightly different connectivity at a border endpoint
+  (float vs double snapping), so the comparison scenes keep every piece
+  attached on BOTH sheets.
+
+  NOTE: no TriangularBendingSprings - it only instantiates for double
+  precision in this build, so it cannot exist on the CudaVec3f side; both
+  sheets run WITHOUT bending for an identical setup.
+  NOTE: our engine logs one harmless "no CUDA blade DOF named 'bladeDOF'"
+  warning - the blades here are named bladeLeft/bladeRight and are driven by
+  BladeDriver, not by the engine.
+
+MEASURED RESULT (batch 1150 frames, exit 0, 0 errors, 0 NaN):
+  BOTH engines tear at frame 86, blade ~2 units inside the tissue
+  (crackAt -12.9,6.5 mirrored to +12.8,6.5). The official's chain is
+  4 edges (4696 4700 4699 4703); the GPU incises THE SAME chain -> the
+  same 3 new points. Crack openings |new point - origin| (official vs GPU):
+    dt=1    : 0.751/0.000/0.050 vs 0.513/0.000/0.038 (tear-instant snap)
+    dt=200  : 1.989/0.000/2.141 vs 2.020/0.000/2.147  (within 1.6%)
+    dt=1000 : 1.983/0.000/2.146 vs 1.986/0.000/2.147  (within 0.2%)
+  THE SETTLED STATE IS THE SAME: after the transient snap the contact with
+  the embedded blade dominates both sheets and the cracks relax onto the
+  identical wedge (positions mirror-exact to 0.01: official p1681
+  (-13.38,4.22) vs GPU (12.63,4.22)). The [flap-state] crackPairs dump
+  verifies the engine-level equality directly at the crack: identical NEW
+  VERTEX REST ENTRIES on both sides (n1681 rest (-23,6.3) vs (3,6.3)
+  under the +26 translation), identical fixed sets (85), identical
+  triangle counts - so the remaining transient differences are float vs
+  double snap noise, not an engine asymmetry.
+  The tear is VISIBLE: the crack opens along the blade's flank and flares
+  past its tip on BOTH sheets (identical black wedges).
+  Tightest quantitative equality (no tool): tearing_one_tear_each.scn,
+  openings match to 0.4%.
+  GUI: click Animate; the tear fires ~frame 86 and stays open around the
+  embedded blades. Proof shots: Temp/opencode/knife_emb_gui.png +
+  knife_emb_crops.png
+============================================================================ -->
+<Node name="root" gravity="0 -200 0" dt="0.01">
+    <RequiredPlugin pluginName="Sofa.Component.Topology.Container.Constant" />
+    <RequiredPlugin pluginName="Sofa.Component.Mapping.Linear" />
+    <RequiredPlugin pluginName="Sofa.Component.StateContainer" />
+    <RequiredPlugin pluginName="Sofa.Component.Collision.Geometry" />
+    <RequiredPlugin pluginName="Sofa.Component.Collision.Detection.Intersection" />
+
+    <RequiredPlugin pluginName="SofaCUDA.Component" />
+    <RequiredPlugin name="Sofa.Component.Constraint.Projective" />
+    <RequiredPlugin name="Sofa.Component.IO.Mesh" />
+    <RequiredPlugin name="Sofa.Component.SolidMechanics.FEM.Elastic" />
+    <RequiredPlugin name="Sofa.Component.Topology.Container.Dynamic" />
+    <RequiredPlugin name="Sofa.Component.Topology.Container.Grid" />
+    <RequiredPlugin name="Sofa.Component.Mass" />
+    <RequiredPlugin name="Sofa.Component.ODESolver.Backward" />
+    <RequiredPlugin name="Sofa.Component.LinearSolver.Iterative" />
+    <RequiredPlugin name="Sofa.Component.Engine.Select" />
+    <RequiredPlugin name="Sofa.Component.Visual" />
+    <RequiredPlugin name="Sofa.GL.Component.Rendering3D" />
+
+    <VisualStyle displayFlags="showVisual" />
+    <DefaultAnimationLoop name="loop" />
+
+    <InteractiveCamera name="cam" position="0 3.5 40" lookAt="0 3.5 0" zNear="0.1" zFar="200" />
+
+    <!-- Separate grid nodes keep one topology in each SOFA node while allowing
+         each sheet's dynamic topology and mechanical state to resize on incision. -->
+    <Node name="GridL">
+        <RegularGridTopology name="gridL" n="41 41 1" min="-23 -7 0" max="-3 7 0" />
+    </Node>
+    <Node name="GridR">
+        <RegularGridTopology name="gridR" n="41 41 1" min="3 -7 0" max="23 7 0" />
+    </Node>
+
+    <!-- ONE driver, TWO blades: the trajectory is computed once per AnimateBegin
+         and applied to both, so the tools cannot drift apart. blade.obj's tip
+         rests at y=8 (above the sheet top y=7); the offsets place each blade
+         over its own sheet's centre. -->
+    <BladeDriver name="bladeDriver" listening="true"
+                 knifeStartY="9" knifeSpeed="2.5" knifeStopY="5"
+                 knifeHoldTime="0.3" knifeLiftY="1e9"
+                 bladeLeftName="bladeLeft" bladeRightName="bladeRight"
+                 bladeLeftOffset="-13 0 0" bladeRightOffset="13 0 0" />
+
+    <!-- ================= LEFT BLADE (official side, Vec3d) ================= -->
+    <Node name="BladeLeft">
+        <MeshOBJLoader name="bladeLoaderL" filename="blade.obj" />
+        <MeshTopology name="bladeTopoL" src="@bladeLoaderL" />
+        <MechanicalObject name="bladeLeft" template="Vec3d" position="@bladeLoaderL.position" />
+        <Node name="Visu">
+            <!-- color (not diffuse) + IdentityMapping: without the mapping the
+                 OglModel renders its static loader positions forever -->
+            <OglModel name="visual" template="Vec3d" color="0.95 0.85 0.1 1.0" topology="@../bladeTopoL" />
+            <IdentityMapping input="@.." output="@visual" />
+        </Node>
+    </Node>
+
+    <!-- ================= RIGHT BLADE (GPU twin side, CudaVec3f) ============ -->
+    <Node name="BladeRight">
+        <MeshOBJLoader name="bladeLoaderR" filename="blade.obj" />
+        <MeshTopology name="bladeTopoR" src="@bladeLoaderR" />
+        <MechanicalObject name="bladeRight" template="CudaVec3f" position="@bladeLoaderR.position" />
+        <Node name="Visu">
+            <CudaVisualModel template="CudaVec3f" diffuse="0.95 0.85 0.1 1.0" computeNormals="true" topology="@../bladeTopoR" />
+        </Node>
+    </Node>
+
+    <!-- ================= LEFT SHEET (official engine, Vec3d) =============== -->
+    <Node name="SheetOfficial">
+        <EulerImplicitSolver name="odesolver" rayleighStiffness="0.1" rayleighMass="0.1" />
+        <CGLinearSolver name="linearSolver" iterations="40" tolerance="1e-5" threshold="1e-5" />
+
+        <!-- the container HOLDS the positions; the Mo below is deliberately
+             EMPTY (no position link) so it AUTO-BINDS to this topology and
+             RESIZES with it when the wrapper's incise adds the crack points.
+             With the positions pinned on the Mo instead, the Mo stayed at
+             1681 points while the topology grew and the FEM crashed with
+             out-of-range vertex indices (measured). -->
+        <TriangleSetTopologyContainer name="topology" position="@../GridL/gridL.position" src="@../GridL/gridL" />
+        <TriangleSetTopologyModifier name="modifier" />
+        <TriangleSetGeometryAlgorithms name="geoAlgos" template="Vec3d" />
+
+        <MechanicalObject name="Mo" template="Vec3d" />
+
+        <UniformMass name="mass" template="Vec3d" totalMass="2.0" />
+
+        <!-- their FEM = the real material; computePrincipalStress=1 is REQUIRED:
+             without it the FEM never fills d_triangleInfo[].stress and their
+             engine's stages 1-3 read zeros (measured: d_maxStress=0 forever) -->
+        <TriangularFEMForceField name="fem" template="Vec3d"
+                                 youngModulus="300" poissonRatio="0.3"
+                                 method="large" computePrincipalStress="1" />
+
+        <!-- the CPU twin of the GPU blade contact (same penalty law) -->
+        <CpuSphereContactForceField name="toolContact" template="Vec3d"
+                                    object1="@Mo" object2="@../BladeLeft/bladeLeft"
+                                    radius="0.5" contactDistance="0.3" contactStiffness="50000" />
+
+        <!-- their engine + the instrumentation wrapper: ONE tear via the clean
+             replication; stressThreshold tuned to cross at the same frame as
+             the GPU side's ruptureStress (both sheets carry the same load). -->
+        <TearingEngine name="TearingEngine" input_position="@Mo.position" stressThreshold="8"
+                       step="1" nbFractureMax="0" showFracturePath="0" fractureMaxLength="1.0"
+                       ignoreTriangles="0" oneTearMode="1" fragmentCleanup="0" />
+
+        <BoxROI name="FixedTop" template="Vec3d" box="-23.2 6.4 -0.1  -2.8 7.2 0.1" />
+        <FixedProjectiveConstraint name="fixed" indices="@FixedTop.indices" />
+
+        <Node name="VisualNode">
+            <OglModel name="visual" template="Vec3d" color="0.9 0.2 0.2 1.0" topology="@../topology" />
+            <IdentityMapping input="@.." output="@visual" />
+        </Node>
+    </Node>
+
+    <!-- ================= RIGHT SHEET (our GPU engine, CudaVec3f) =========== -->
+    <Node name="SheetGpuTwin">
+        <EulerImplicitSolver name="odesolver" rayleighStiffness="0.1" rayleighMass="0.1" />
+        <CGLinearSolver name="linearSolver" iterations="40" tolerance="1e-5" threshold="1e-5" />
+
+        <MechanicalObject name="state" template="CudaVec3f" position="@../GridR/gridR.position" />
+        <CudaTriangleSetTopologyContainer name="topology" src="@../GridR/gridR" />
+        <CudaTriangleSetTopologyModifier name="modifier" />
+        <CudaTriangleSetGeometryAlgorithms name="geoAlgos" template="CudaVec3f" />
+
+        <UniformMass name="mass" template="CudaVec3f" totalMass="2.0" />
+
+        <!-- THE OFFICIAL FEM = the GPU sheet's FORCE LAW (same implementation
+             as the official sheet's, registered for CudaVec3f by SofaCUDA's
+             TriangularFEMForceFieldCuda.cpp) so both sheets integrate the same
+             mechanics. -->
+        <TriangularFEMForceField name="femOfficial" template="CudaVec3f"
+                                 youngModulus="300" poissonRatio="0.3"
+                                 method="large" computePrincipalStress="1" />
+
+        <!-- The OPTIM FEM stays ONLY as the CudaTearingEngine's stress
+             DETECTOR (K1-K5 read its device stress buffer): youngModulus=1.0
+             makes its own force contribution negligible (1/50000); the
+             detector's stress scale shrinks by E and by the official FEM's
+             stiffness, so ruptureStress is tuned to the detector's scale
+             (measure + rescale until both engines tear at the same frame). -->
+        <TriangularFEMForceFieldOptim name="fem" template="CudaVec3f"
+                                      youngModulus="1.0" poissonRatio="0.3"
+                                      method="large" />
+
+        <!-- the GPU blade contact (the CUDA twin of the CPU one above) -->
+        <CudaSphereContactForceField name="toolContact" object1="@state" object2="@../BladeRight/bladeRight"
+                                     radius="0.5" contactDistance="0.3" contactStiffness="50000" />
+
+        <CudaTearingEngine name="tearing" template="CudaVec3f"
+                           listening="true"
+                           ruptureStress="0.054"
+                           vertexSelectionMethod="0"
+                           enableTearing="true"
+                           enableProfiling="false"
+                          
+                          
+                           maxTearFrames="1"
+                           officialDirection="1"
+                           fractureMaxLength="1.0"
+                           showFracturePath="0"
+ />
+
+        <BoxROI name="boxROI" template="CudaVec3f" box="2.8 6.4 -0.1  23.2 7.2 0.1" />
+        <FixedProjectiveConstraint name="fixed" template="CudaVec3f" indices="@boxROI.indices" />
+
+        <Node name="VisualNode">
+            <CudaVisualModel template="CudaVec3f" diffuse="0.2 0.2 0.9 1.0" computeNormals="true" topology="@../topology" />
+        </Node>
+    </Node>
+</Node>
