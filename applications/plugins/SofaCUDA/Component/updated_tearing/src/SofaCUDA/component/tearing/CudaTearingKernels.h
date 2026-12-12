@@ -1905,7 +1905,7 @@ void launchEndPointsKernel(TearingBuffers& buffers, int numTris, int seed,
 // endpoints recomputed from that Pa) at MARCH time, into the buffers the march,
 // stage-11 and all downstream consumers read. Called right before each march
 // launch. fml = fractureMaxLength.getValue().
-void launchRefreshSeedGeometryKernel(TearingBuffers& buffers, int numTris, double fml, bool officialEndpoints);
+void launchRefreshSeedGeometryKernel(TearingBuffers& buffers, int numTris, double fml, bool useLiteralOriginEndpoints);
 
 // STAGE 11 ON DEVICE: the path assembly (their pathAdaptationObject + the two edge hacks), transcribed
 // to a single-thread kernel.

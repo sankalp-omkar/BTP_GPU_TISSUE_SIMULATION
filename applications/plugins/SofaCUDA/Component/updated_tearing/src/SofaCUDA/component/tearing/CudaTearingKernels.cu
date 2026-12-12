@@ -618,7 +618,7 @@ __global__ void refreshSeedGeometryKernel(const CudaVec3d* x, const int* tri,
                                           int numTris,
                                           const int* idxBuf, const CudaVec3d* dirBuf,
                                           CudaVec3d* paBuf, EndPointsDev* epBuf,
-                                          double fml, bool officialEndpoints)
+                                          double fml, bool useLiteralOriginEndpoints)
 {
     if (!(threadIdx.x == 0 && blockIdx.x == 0)) return;
     if (epBuf->ok == 0) return;              // their stage-4 admission: no march this frame
@@ -636,7 +636,11 @@ __global__ void refreshSeedGeometryKernel(const CudaVec3d* x, const int* tri,
     EndPointsDev fresh;
     devComputeEndPoints(x, tri, vtxTriOff, vtxTri, numTris, seed,
                         Pa, ux, uy, uz, fml, &fresh);
-    if (officialEndpoints && fresh.ok)
+    // The upstream literal path leaves the two endpoint arguments at their
+    // default origin value. Reproduce that only in the explicitly requested
+    // literal-compatibility mode; the normal repaired path must retain the
+    // actual seed +/- direction*length endpoints computed above.
+    if (useLiteralOriginEndpoints && fresh.ok)
     {
         fresh.endBx = fresh.endBy = fresh.endBz = 0.;
         fresh.endCx = fresh.endCy = fresh.endCz = 0.;
@@ -649,14 +653,14 @@ __global__ void refreshSeedGeometryKernel(const CudaVec3d* x, const int* tri,
     *epBuf = fresh;                          // publish: march + stage-11 read epBuf
 }
 
-void launchRefreshSeedGeometryKernel(TearingBuffers& buffers, int numTris, double fml, bool officialEndpoints)
+void launchRefreshSeedGeometryKernel(TearingBuffers& buffers, int numTris, double fml, bool useLiteralOriginEndpoints)
 {
     refreshSeedGeometryKernel <<< 1, 1 >>> (
         buffers.d_vertexPos, buffers.d_triangleVertices,
         buffers.d_vtxTriOff, buffers.d_vtxTri, numTris,
         buffers.d_vertexIndexToBreak, buffers.d_fractureDirection,
         buffers.d_fractureStartPoint,
-        reinterpret_cast<EndPointsDev*>(buffers.d_endPoints), fml, officialEndpoints
+        reinterpret_cast<EndPointsDev*>(buffers.d_endPoints), fml, useLiteralOriginEndpoints
     );
     mycudaDebugError("refreshSeedGeometryKernel");
 }

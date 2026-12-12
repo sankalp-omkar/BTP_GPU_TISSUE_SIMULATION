@@ -11,7 +11,7 @@ Each workload was run in batch mode under Nsight Systems. The metrics-enabled ca
 
 | Scene | Workload | Steps |
 |---|---|---:|
-| `validation/penalty-response/scenes/animated_gpu_deformation.scn` | Animated 3D probe against a 61×43 (2,623 vertex) CUDA FEM sheet; GPU collision and penalty response | 100 |
+| `validation/penalty-response/scenes/animated_gpu_deformation_penalty.scn` | Historical capture: animated 3D probe against a 61×43 (2,623 vertex) CUDA FEM sheet; GPU collision and penalty response | 100 |
 | `validation/penalty-response/scenes/contact_100x100.scn` | Synthetic 100×100 sheet (10,000 vertices); GPU collision, penalty response, and CUDA FEM | 100 |
 | `triangle_gpu_fem_constraint_tearing_profile.scn` | 651-vertex / 1,200-triangle integrated scene: GPU collision, GPU constraint response, CUDA FEM, updated GPU tearing kernels, and SOFA topology incision | 150 |
 
@@ -92,7 +92,7 @@ PowerShell capture commands used:
 
 ```powershell
 $nsys = 'C:\Program Files\NVIDIA Corporation\Nsight Systems 2026.3.2\target-windows-x64\nsys.exe'
-& $nsys profile --trace=cuda --cuda-memory-usage=true --gpu-metrics-devices=0 --gpu-metrics-frequency=1000 --sample=none --stats=true --force-overwrite=true --output='validation\integration\results\nsight_20261209\animated_gpu_deformation_metrics' '.\out\build\gpu-fem\bin\runSofa.exe' --noautoload -l SofaCUDA.Core -l SofaCUDA.Component -l SofaGpuCollision -g batch -n 100 '.\validation\penalty-response\scenes\animated_gpu_deformation.scn'
+& $nsys profile --trace=cuda --cuda-memory-usage=true --gpu-metrics-devices=0 --gpu-metrics-frequency=1000 --sample=none --stats=true --force-overwrite=true --output='validation\integration\results\nsight_20261209\animated_gpu_deformation_metrics' '.\out\build\gpu-fem\bin\runSofa.exe' --noautoload -l SofaCUDA.Core -l SofaCUDA.Component -l SofaGpuCollision -g batch -n 100 '.\validation\penalty-response\scenes\animated_gpu_deformation_penalty.scn'
 & $nsys profile --trace=cuda --cuda-memory-usage=true --gpu-metrics-devices=0 --gpu-metrics-frequency=1000 --sample=none --stats=true --force-overwrite=true --output='validation\integration\results\nsight_20261209\contact_100x100_metrics' '.\out\build\gpu-fem\bin\runSofa.exe' --noautoload -l SofaCUDA.Core -l SofaCUDA.Component -l SofaGpuCollision -g batch -n 100 '.\validation\penalty-response\scenes\contact_100x100.scn'
 & $nsys profile --trace=cuda --cuda-memory-usage=true --gpu-metrics-devices=0 --gpu-metrics-frequency=1000 --sample=none --stats=true --force-overwrite=true --output='validation\integration\results\nsight_20261209\triangle_gpu_fem_constraint_tearing_metrics' '.\out\build\gpu-fem\bin\runSofa.exe' --noautoload -l SofaCUDA.Core -l SofaCUDA.Component -l SofaCUDA.UpdatedTearing -l SofaGpuCollision -g batch -n 150 '.\validation\integration\results\nsight_20261209\triangle_gpu_fem_constraint_tearing_profile.scn'
 ```

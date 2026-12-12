@@ -255,6 +255,9 @@ inline void computeSegmentMeshIntersection(
     Vec3f currentPoint = startPoint;
     const int MAX_STEPS = 10000;
     std::vector<bool> visited(triangles.size(), false);
+    // Persist the edge crossed on the previous iteration so the next
+    // triangle cannot immediately re-enter through that same shared edge.
+    int prevE0 = -1, prevE1 = -1;
 
     for (int step = 0; step < MAX_STEPS; ++step) {
         if (currentTriangle < 0 || visited[currentTriangle]) break;
@@ -271,7 +274,6 @@ inline void computeSegmentMeshIntersection(
         // pick, records the edge twice and kills the leg at the visited
         // guard). The official engine is immune only because its double
         // march's re-cross t (~1e-16) sits far below its own 1e-8 gate.
-        int prevE0 = -1, prevE1 = -1;
         int bestEdge = -1;
         float bestT = std::numeric_limits<float>::max();
         // PER-STEP TRACE (SOFA_CUDA_MARCHTRACE=<tri>): print the host's per-edge

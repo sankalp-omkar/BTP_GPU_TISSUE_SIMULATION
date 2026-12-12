@@ -2272,6 +2272,14 @@ bool computeDenseGridIndexedTriangleContacts(
 {
     const PairWorkspaceScope pairScope(tissueSurface.surfaceId, toolSurface.surfaceId);   // this pair's workspace
     contacts.clear();
+    // Do not misattribute a CUDA error from an earlier SOFA component or
+    // broad-phase kernel to the first dense-grid reset launch below.
+    const cudaError_t priorCudaError = cudaGetLastError();
+    if (priorCudaError != cudaSuccess)
+    {
+        diagnostic = std::string("pending CUDA error entering indexed dense grid: ") + cudaGetErrorString(priorCudaError);
+        return false;
+    }
     if (executionStats != nullptr)
     {
         *executionStats = BackendExecutionStats {};
@@ -2567,6 +2575,7 @@ bool computeDenseGridIndexedTriangleContacts(
     cudaEvent_t& totalEnd = workspace.broadTotalEnd;
 
     std::uint32_t denseGridLaunchCount = 0;
+    const char* failedDenseGridStage = "indexed grid setup";
     auto destroyStageEvents = [&]() { /* workspace-owned; freed at plugin unload */ };
 
     if (!config.detailedProfiling)
@@ -2582,6 +2591,7 @@ bool computeDenseGridIndexedTriangleContacts(
     }
 
     double resetGridMs = 0.0;
+    failedDenseGridStage = "indexed grid reset";
     err = runCudaOperation(config.detailedProfiling, stageStart, stageEnd, resetGridMs, [&]() {
         ScopedNvtxRange range("reset indexed grid/counters", config.detailedProfiling);
         const std::uint32_t resetItems = cellCount;
@@ -2609,6 +2619,7 @@ bool computeDenseGridIndexedTriangleContacts(
     if (err == cudaSuccess && config.useGpuHashDedupe)
     {
         double hashClearMs = 0.0;
+        failedDenseGridStage = "indexed pair-hash clear";
         err = runCudaOperation(config.detailedProfiling, stageStart, stageEnd, hashClearMs, [&]() {
             ScopedNvtxRange range("clear indexed pair hash", config.detailedProfiling);
             return cudaMemset(
@@ -2627,6 +2638,7 @@ bool computeDenseGridIndexedTriangleContacts(
     if (err == cudaSuccess && config.batchTriangleInsert)
     {
         double insertMs = 0.0;
+        failedDenseGridStage = "indexed batched triangle insertion";
         const auto combinedBlocks = static_cast<std::uint32_t>(
             ((tissueSurface.triangleCount + toolSurface.triangleCount) + threadCount - 1) / threadCount);
         err = runCudaOperation(config.detailedProfiling, stageStart, stageEnd, insertMs, [&]() {
@@ -2655,6 +2667,7 @@ bool computeDenseGridIndexedTriangleContacts(
     if (err == cudaSuccess && !config.batchTriangleInsert)
     {
         double insertTissueMs = 0.0;
+        failedDenseGridStage = "indexed tissue triangle insertion";
         err = runCudaOperation(config.detailedProfiling, stageStart, stageEnd, insertTissueMs, [&]() {
             ScopedNvtxRange range("indexed AABB/insert tissue", config.detailedProfiling);
             insertIndexedTrianglesKernel<<<tissueBlocks, threadCount>>>(
@@ -2678,6 +2691,7 @@ bool computeDenseGridIndexedTriangleContacts(
     if (err == cudaSuccess && !config.batchTriangleInsert)
     {
         double insertToolMs = 0.0;
+        failedDenseGridStage = "indexed tool triangle insertion";
         err = runCudaOperation(config.detailedProfiling, stageStart, stageEnd, insertToolMs, [&]() {
             ScopedNvtxRange range("indexed AABB/insert tool", config.detailedProfiling);
             insertIndexedTrianglesKernel<<<toolBlocks, threadCount>>>(
@@ -2707,6 +2721,7 @@ bool computeDenseGridIndexedTriangleContacts(
     if (err == cudaSuccess && config.compactActiveCells && !config.useToolActiveCellGeneration)
     {
         double compactActiveCellsMs = 0.0;
+        failedDenseGridStage = "indexed active-cell compaction";
         const std::uint32_t compactBlocks = (cellCount + threadCount - 1u) / threadCount;
         err = runCudaOperation(config.detailedProfiling, stageStart, stageEnd, compactActiveCellsMs, [&]() {
             ScopedNvtxRange range("indexed compact active cells", config.detailedProfiling);
@@ -2733,6 +2748,7 @@ bool computeDenseGridIndexedTriangleContacts(
         const bool useActiveGeneration = config.compactActiveCells || config.useToolActiveCellGeneration;
         const std::uint32_t activeBlocks = std::min(cellCount, 1024u);
         double generatePairsMs = 0.0;
+        failedDenseGridStage = "indexed candidate-pair generation";
         err = runCudaOperation(config.detailedProfiling, stageStart, stageEnd, generatePairsMs, [&]() {
             ScopedNvtxRange range("indexed generate pairs", config.detailedProfiling);
             if (config.useGpuHashDedupe)
@@ -2810,7 +2826,7 @@ bool computeDenseGridIndexedTriangleContacts(
     }
     if (err != cudaSuccess)
     {
-        diagnostic = cudaGetErrorString(err);
+        diagnostic = std::string(failedDenseGridStage) + ": " + cudaGetErrorString(err);
         destroyStageEvents();
         freeAll();
         return false;
@@ -2875,7 +2891,7 @@ bool computeDenseGridIndexedTriangleContacts(
     }
     if (err != cudaSuccess)
     {
-        diagnostic = cudaGetErrorString(err);
+        diagnostic = std::string(failedDenseGridStage) + ": " + cudaGetErrorString(err);
         destroyStageEvents();
         freeAll();
         return false;

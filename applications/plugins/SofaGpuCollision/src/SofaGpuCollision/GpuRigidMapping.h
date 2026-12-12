@@ -13,7 +13,7 @@ namespace SofaGpuCollision
 {
 
 // ============================================================================
-// A rigid body's surface on the GPU: Rigid3d pose -> CudaVec3f points.
+// A rigid body's collision surface stored as CudaVec3f points from a Rigid3d pose.
 //
 // What SofaCUDA's RigidMapping<Rigid3d,CudaVec3f> does, with a correct force
 // mapping. SofaCUDA's GPU kernel for the forces (RigidMappingCuda3f_applyJT_kernel
@@ -22,9 +22,12 @@ namespace SofaGpuCollision
 // field on the surface) gets a wrong torque, and rotates wrongly or blows up.
 //
 // The points are the child state's initial positions, in the body's own frame
-// (as with SofaCUDA's RigidMapping). Positions and velocities are mapped on the
-// GPU from the pose; the surface forces are summed on the GPU (in double) into a
-// force and a torque about the body's centre, which is read back (48 bytes).
+// (as with SofaCUDA's RigidMapping). The pose-to-point transform runs on the
+// host because the small kinematic tool mapping's CUDA mapping kernels fail on
+// the supported Windows/CUDA toolchain; the resulting CudaVec3f surface is
+// consumed directly by GPU collision. If surface forces need to be mapped back,
+// their small point array is read to the host and reduced in double precision
+// into a force and torque about the body's centre.
 // Constraint rows (SOFA's CPU constraint solvers) are mapped on the CPU, as
 // RigidMapping maps them.
 // ============================================================================

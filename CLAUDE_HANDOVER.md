@@ -101,16 +101,22 @@ The animated scene's key collision settings are:
                          proximityKeepContactsOnDevice="true" />
 ```
 
-The response field in `validation/penalty-response/scenes/animated_gpu_deformation.scn` is attached under the tissue solver context and links tissue/tool CUDA states:
+The current `validation/penalty-response/scenes/animated_gpu_deformation.scn` uses `FreeMotionAnimationLoop` and the GPU constraint response:
 
 ```xml
-<CudaContactPenaltyForceField name="GPUContactResponse"
-    object1="@dofs" object2="@../Tool/Surface/dofs"
-    contactDistance="0.05" stiffness="200"
-    damping="300" useDamping="true" useSurfaceNormals="true" />
+<GpuContactConstraintSolver name="gpuConstraints" response="gpu"
+    deformableCudaState="@Tissue/dofs"
+    deformableSurface="@Tissue/CollisionSurface/dofs"
+    deformableLinearSolver="@Tissue/linearsolver"
+    deformableOdeSolver="@Tissue/odesolver"
+    rigidState="@Tool/rigid" rigidSurface="@Tool/Surface/dofs"
+    rigidLinearSolver="@Tool/linearsolver" rigidOdeSolver="@Tool/odesolver"
+    friction="0.15" contactDistance="0.05" contactFilter="reduced" />
 ```
 
-Its `addForce()` obtains device pointers and calls the backend without host vector accessors:
+The previous penalty version is preserved as `animated_gpu_deformation_penalty.scn`; it contains `CudaContactPenaltyForceField` and is not the scene to use when demonstrating constraint response.
+
+In that preserved penalty scene, `CudaContactPenaltyForceField::addForce()` obtains device pointers and calls the penalty backend without host vector accessors:
 
 ```cpp
 const void* devicePositions1 = x1.getValue().deviceRead();
@@ -126,7 +132,7 @@ backend::accumulateContactPenaltyForces(
     diagnostic);
 ```
 
-The penalty law in `cuda/detail/ContactForces.cuh` is, for depth \(\delta=d_c-d\):
+For the preserved penalty scene, the law in `cuda/detail/ContactForces.cuh` is, for depth \(\delta=d_c-d\):
 
 \[
 F=\max(0,k\delta-cv_n),\quad \mathbf F_1=-F\mathbf n,\quad \mathbf F_2=+F\mathbf n.
@@ -134,7 +140,7 @@ F=\max(0,k\delta-cv_n),\quad \mathbf F_1=-F\mathbf n,\quad \mathbf F_2=+F\mathbf
 
 The contact feature's barycentric weights distribute this force to triangle vertices. The force is summed with FEM and other force contributions; it is not a separate post-FEM position displacement.
 
-FEM force and tangent calls in `CudaTriangularFEMForceFieldOptim.inl` use device memory:
+The CUDA FEM implementation in `CudaTriangularFEMForceFieldOptim.inl` uses device memory for its force and tangent calls:
 
 ```cpp
 TriangularFEMForceFieldOptimCuda3f_addForce(
@@ -142,7 +148,7 @@ TriangularFEMForceFieldOptimCuda3f_addForce(
     triInfo.deviceRead(), nbTriangles, gpuTriangleInfo.deviceRead(), gamma, mu);
 ```
 
-The `CudaVec3f` mechanical-object CUDA implementation includes CUDA vector operations and `MechanicalObjectCudaVec3f_vIntegrate()`. In the active validation scene, SOFA's CPU-side animation/ODE/CG components orchestrate the step and convergence logic; don't claim all control logic is GPU code.
+The CUDA mechanical-object implementation includes device vector operations and integration kernels. In the current constraint deformation scene, SOFA's CPU-side animation loop and ODE/linear-solver components orchestrate free motion; `GpuContactConstraintSolver` computes contact constraints/response with its GPU backend. Do not claim the whole timestep or all constraint data are GPU-resident: the triangular `CudaVec3d` constraint route stages matrix/state/correction through host interfaces.
 
 ### Additional code present but NOT active/built as plugin components
 

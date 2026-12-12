@@ -171,6 +171,9 @@ CudaTearingEngineUpdated<DataTypes>::CudaTearingEngineUpdated()
      , useGPUTopology(initData(&useGPUTopology, true, "useGPUTopology", "true (default): the topology change (their SplitAlongPath + InciseAlongEdgeList, both ported to device kernels - crackSplitKernel + crackInciseKernel) executes on GPU, then the CPU-side state is synced so every consumer (FEM, springs, constraint, solver, visual) uses it. false: the CPU does it (SOFA's modifier/InciseAlongEdgeList - the legacy route, kept as a reference)."))
     , inciseOnlyTear(initData(&inciseOnlyTear, false, "inciseOnlyTear", "true: skip the GPU split (stage 12) - the tear commits via the crossed-edge chain + the prefix-retry InciseAlongEdgeList (the official wrapper's construction: a vertex-duplication seam, +N verts / 0 new tris). Use on the demo_ab A/B scenes so both engines share ONE construction; the GPU split's subdivided gap (+12 tris/tear) lets the blade pinch the crack open into a whole-sheet NaN."))
     , officialDirection(initData(&officialDirection, false, "officialDirection", "comparison mode: recompute the fracture direction at every tear with a double-precision replica of the official InfinyTech3D CPU FEM's per-triangle stress (their TriangularFEMForceField 'large' formula), instead of our optim FEM's K4 stress direction. The two FEMs store structurally different stress measures whose principal directions deviate (~17 deg measured), which sends the crack march down a different triangle chain than the official engine even with the same seed. With this ON the GPU crack path replicates the official CPU tear (used by tearing_one_tear_each.scn)."))
+    , fractureDirectionOverride(initData(&fractureDirectionOverride, sofa::type::Vec3f(0.f, 0.f, 0.f), "fractureDirectionOverride", "Optional scene-level crack direction in world coordinates. Zero (default) preserves the stress-derived direction. A non-zero vector is normalized and used for endpoint construction and the crack march; intended for controlled tool-cut scenes whose blade path defines the cut direction."))
+    , oneSidedFracture(initData(&oneSidedFracture, false, "oneSidedFracture", "With a scene fractureDirectionOverride, march the incision only from the stress seed toward the positive endpoint. This is for a blade entering from a free boundary: the unused opposite ray would hit that boundary and truncate the useful inward cut. Default false preserves the two-sided crack march."))
+    , fractureOverlayOffset(initData(&fractureOverlayOffset, 0.05f, "fractureOverlayOffset", "Camera-facing offset in world units for the visual cut centerline; physics is unchanged."))
     , fractureMaxLength(initData(&fractureMaxLength, (float)0.0f, "fractureMaxLength", ">0 (with officialDirection): bound the crack line-march to this length on both sides of the max-stress vertex - the official BaseTearingEngine::computeEndPoints semantics ([Pa - L*dir, Pa + L*dir]); 0 = march to the mesh boundary (our previous behaviour; the official default 0 means the same there)."))
     , showFracturePath(initData(&showFracturePath, false, "showFracturePath", "draw the LAST tear in the 3D view - the official BaseTearingEngine::draw d_showFracturePath semantics, same colors: green X = the bounded crack [Pa - L*dir, Pa + L*dir], long green line = the fracture direction used, red spheres = the incise's inserted points. Makes the crack visible in the GUI regardless of its sub-pixel elastic opening; with officialDirection the drawn X is identical to the official side's."))
     , crackMarksOnly(initData(&crackMarksOnly, false, "crackMarksOnly", "with showFracturePath=1: draw ONLY the crack marks (the red point spheres + the dark cut line), skipping the green X and the direction arrow - the FPS demo's side-by-side videos. The X/arrow sit at this engine's own max-stress seed and follow its own walk direction, which differs from the other engine's (independent scenes), so the loud green marks read as different tears even though the cracks nearly coincide; the crack marks ARE the tear and nearly coincide. Default false: the full overlay."))
@@ -4311,6 +4314,24 @@ if (teared)
                             cudaMemcpy(m_buffers.d_fractureStartPoint, &selPR, sizeof(CudaVec3d), cudaMemcpyHostToDevice);
                             cudaMemcpy(m_buffers.d_fractureDirection, &h_dir, sizeof(CudaVec3d), cudaMemcpyHostToDevice);
                         }
+                    }
+
+                    // A controlled cut scene may define the desired incision
+                    // axis from the tool trajectory instead of the local
+                    // principal-stress direction. Publish the normalized
+                    // override before endpoint generation so both the host
+                    // march and device kernels consume the same direction.
+                    const sofa::type::Vec3f requestedCutDir = fractureDirectionOverride.getValue();
+                    const float requestedCutDirNorm = requestedCutDir.norm();
+                    if (requestedCutDirNorm > 1e-8f && std::isfinite(requestedCutDirNorm))
+                    {
+                        h_dir = CudaVec3d::make(requestedCutDir[0] / requestedCutDirNorm,
+                                                requestedCutDir[1] / requestedCutDirNorm,
+                                                requestedCutDir[2] / requestedCutDirNorm);
+                        cudaMemcpy(m_buffers.d_fractureDirection, &h_dir, sizeof(CudaVec3d), cudaMemcpyHostToDevice);
+                        if (getenv("SOFA_TEARING_VERBOSE"))
+                            printf("[stage] scene fracture-direction override=(%.3f,%.3f,%.3f)\n",
+                                   h_dir.x, h_dir.y, h_dir.z);
                     }
 
                     // ---- [K-VERIFY] OUR KERNELS vs THE ACTUAL OFFICIAL PLUGIN ----
@@ -10205,7 +10226,7 @@ if (tearApproved && m_pendingEndOk && m_pendingSeedIdx >= 0
     m_buffers.d_vertexPos = static_cast<const CudaVec3d*>(xnow.deviceRead());
     sofa::gpu::cuda::launchRefreshSeedGeometryKernel(m_buffers, (int)m_chainTris.size(),
                                                      fractureMaxLength.getValue(),
-                                                     /*officialEndpoints=*/true);
+                                                     /*useLiteralOriginEndpoints=*/literalOfficialSemantics.getValue());
     TearingBuffers::EndPointsResult epR;
     cudaMemcpy(&epR, m_buffers.d_endPoints, sizeof(epR), cudaMemcpyDeviceToHost);
     if (epR.ok)
@@ -10540,6 +10561,7 @@ if (m_pendingEndOk && m_pendingSeedIdx >= 0 && !m_pendingSteps.empty()
                             const bool hostMarchNeeded = tearingHostMarchGate(m_pendingEndOk, m_marchChecks,
                                                                           std::is_same_v<typename DataTypes::Real, float>)
                                                          && !m_pendingSteps.empty();
+                            const bool oneSidedCut = oneSidedFracture.getValue();
                                                          // STAGE B: with the production handoff (empty steps) the host march A/B never runs - it would read
                                                          // sentinel endpoints.
                             const sofa::type::Vec3f endC(m_pendingEndC[0], m_pendingEndC[1], m_pendingEndC[2]);
@@ -10547,11 +10569,11 @@ if (m_pendingEndOk && m_pendingSeedIdx >= 0 && !m_pendingSteps.empty()
                             // Same official per-leg picks as the device legs (above). A pick
                             // < 0 leaves the leg EMPTY - no scan/grid fallback (it would
                             // build a chain the official never builds).
-                            if (hostMarchNeeded)
+                            if (hostMarchNeeded || oneSidedCut)
                             {
                                 if (marchStartTriFwd >= 0)
                                     sofa::component::solidmechanics::fem::elastic::tearing_cpu::computeSegmentMeshIntersection(startP, dirP, m_chainTris, m_chainVerts, m_chainAdj, fwd, marchStartTriFwd, &endC);
-                                if (marchStartTriBwd >= 0)
+                                if (!oneSidedCut && marchStartTriBwd >= 0)
                                     sofa::component::solidmechanics::fem::elastic::tearing_cpu::computeSegmentMeshIntersection(startP, backP, m_chainTris, m_chainVerts, m_chainAdj, bwd, marchStartTriBwd, &endB);
                             }
                             if (cmProbe) cmHM = cmNow() - cm0 - cmP - cmD - cmS;
@@ -10720,7 +10742,16 @@ if (m_pendingEndOk && m_pendingSeedIdx >= 0 && !m_pendingSteps.empty()
                             // THE SPATIAL ORDER: the DEVICE march's crossed sequence (backward reversed then forward; skip
                             // identical adjacent pairs - the seed at the junction).
             const bool cpuTopologyNeeded = !gpuSplitCommitted;
-                            if (cpuTopologyNeeded && !devCrossed.empty())
+                            if (cpuTopologyNeeded && oneSidedCut)
+                            {
+                                // Boundary-entry demo: the reverse ray points
+                                // out through the free edge and would make the
+                                // stock incise truncate the inward fracture.
+                                // Use the CPU reference marcher for the single
+                                // intended seed-to-tool-path segment.
+                                crossed.assign(fwd.begin(), fwd.end());
+                            }
+                            else if (cpuTopologyNeeded && !devCrossed.empty())
                             {
                                 crossed.assign(devCrossed.begin(), devCrossed.end());
                             }
@@ -10805,7 +10836,6 @@ for (std::size_t i = 0; i + 1 < crossed.size(); ++i)
     else
     ++grazeCount;
 }
-
 // ---- A/B + production selection ----
 // The device chain is the stage-6 output the incise consumes; the CPU chain is
 // the reference it is verified against on EVERY tear. On a mismatch the CPU
@@ -10821,8 +10851,9 @@ static bool s_chainAdaptHostLatch = (getenv("SOFA_CUDA_CHAINADAPT_HOST") != null
 // inciseOnlyTear deliberately uses the host chain and SOFA's own
 // InciseAlongEdgeList. The device march still supplies the crossed triangles,
 // but the topology edit must follow the CPU reference path in this mode.
-bool useDevChain = devChainRan && !s_chainAdaptHostLatch && !inciseOnlyTear.getValue();
-if (devChainRan && !s_chainAdaptHostLatch)
+bool useDevChain = devChainRan && !s_chainAdaptHostLatch
+                   && !inciseOnlyTear.getValue() && !oneSidedFracture.getValue();
+if (devChainRan && !s_chainAdaptHostLatch && !oneSidedFracture.getValue())
 {
     if (chainEqual(devChain, cpuChain) && devGraze == grazeCount)
     {
@@ -11631,24 +11662,29 @@ void CudaTearingEngineUpdated<DataTypes>::draw(const sofa::core::visual::VisualP
     sofa::type::Vec3 dir(m_drawDir[0], m_drawDir[1], m_drawDir[2]);
     const float dn = dir.norm();
     if (dn > 1e-12f) dir /= dn;
-    // green X: the bounded crack [Pa - L*dir, Pa + L*dir]
-    const float L = m_drawHalfLen;
-    std::vector<sofa::type::Vec3> xp;
-    xp.push_back(pa - L * dir);
-    xp.push_back(pa);
-    xp.push_back(pa);
-    xp.push_back(pa + L * dir);
-    vparams->drawTool()->drawPoints(xp, 10, sofa::type::RGBAColor(0, 1, 0, 1));
-    vparams->drawTool()->drawLines(xp, 1, sofa::type::RGBAColor(0.2, 1, 0, 1));
-    // short direction arrow at the crack (the fracture direction actually used)
-    // - kept SHORT so the overlay reads as a direction marker at the tear
-    std::vector<sofa::type::Vec3> dp;
-    dp.push_back(pa);
-    dp.push_back(pa + 2.5f * dir);
-    vparams->drawTool()->drawPoints(dp, 10, sofa::type::RGBAColor(0, 1, 0.4, 1));
-    vparams->drawTool()->drawLines(dp, 1, sofa::type::RGBAColor(0, 1, 0.8, 1));
-    // red spheres: the incise's inserted points at their current positions
-    if (!m_openPairs.empty())
+    if (!crackMarksOnly.getValue())
+    {
+        // Green X: bounded crack [Pa - L*dir, Pa + L*dir], plus the short
+        // direction marker. Keep these diagnostic guides optional so a scene
+        // can show only the actual cut marks.
+        const float L = m_drawHalfLen;
+        std::vector<sofa::type::Vec3> xp;
+        xp.push_back(pa - L * dir);
+        xp.push_back(pa);
+        xp.push_back(pa);
+        xp.push_back(pa + L * dir);
+        vparams->drawTool()->drawPoints(xp, 10, sofa::type::RGBAColor(0, 1, 0, 1));
+        vparams->drawTool()->drawLines(xp, 1, sofa::type::RGBAColor(0.2, 1, 0, 1));
+        std::vector<sofa::type::Vec3> dp;
+        dp.push_back(pa);
+        dp.push_back(pa + 2.5f * dir);
+        vparams->drawTool()->drawPoints(dp, 10, sofa::type::RGBAColor(0, 1, 0.4, 1));
+        vparams->drawTool()->drawLines(dp, 1, sofa::type::RGBAColor(0, 1, 0.8, 1));
+    }
+    // Red spheres are useful as a topology diagnostic, but they make a simple
+    // incision look like a row of separate punctures. Keep them only in the
+    // detailed debug view; crackMarksOnly is intended to show one clean cut.
+    if (!crackMarksOnly.getValue() && !m_openPairs.empty())
     {
         std::vector<sofa::type::Vec3> np;
         for (const auto& pr : m_openPairs)
@@ -11657,12 +11693,17 @@ void CudaTearingEngineUpdated<DataTypes>::draw(const sofa::core::visual::VisualP
                                               (float)x[(std::size_t)pr.first][1] + viewDirection[1],
                                               (float)x[(std::size_t)pr.first][2] + viewDirection[2]));
         if (!np.empty())
-            vparams->drawTool()->drawSpheres(np, 0.12, sofa::type::RGBAColor::red());
+            vparams->drawTool()->drawSpheres(np, crackMarksOnly.getValue() ? 0.03 : 0.12,
+                                             sofa::type::RGBAColor::red());
     }
-    // THE ACTUAL CUT: draw one segment between each consecutive duplicated
-    // seam point. DrawTool::drawLines(points, ...) interprets the vector as
-    // independent point pairs, not as a connected polyline, so sort points
-    // along the fracture direction and explicitly expand the line segments.
+    // THE CUT OVERLAY: draw one clean centerline through the duplicated seam
+    // vertices. InciseAlongEdgeList returns vertices in topology-edit order;
+    // on a triangulated sheet that order zig-zags between the two sides of
+    // each crossed edge. Connecting those points directly exaggerates the
+    // triangle pattern and makes the cut look like a thick sawtooth. Fit the
+    // line axis to the seam's farthest pair, then draw a single segment through
+    // the seam centroid from its first to last projected point. The mesh
+    // topology and physics are unchanged; this is only the fracture overlay.
     if (m_openPairs.size() >= 2)
     {
         std::vector<sofa::type::Vec3> crackPoints;
@@ -11681,7 +11722,6 @@ void CudaTearingEngineUpdated<DataTypes>::draw(const sofa::core::visual::VisualP
                     p[1] = 0.5f * (p[1] + (float)x[(std::size_t)pr.second][1]);
                     p[2] = 0.5f * (p[2] + (float)x[(std::size_t)pr.second][2]);
                 }
-                p += viewDirection;
                 bool repeated = false;
                 for (const auto& existing : crackPoints)
                 {
@@ -11692,45 +11732,68 @@ void CudaTearingEngineUpdated<DataTypes>::draw(const sofa::core::visual::VisualP
                 }
                 if (!repeated) crackPoints.push_back(p);
             }
-        // Select the seam's dominant axis from its farthest pair, then sort
-        // its centerline points along that axis before expanding to GL_LINES.
+        // Select the seam's dominant axis from its farthest pair in the
+        // membrane plane. Contact can lift split vertices in z; including
+        // that out-of-plane motion made the overlay tilt away from the actual
+        // 2D cut in the viewer.
         sofa::type::Vec3 crackAxis = dir;
+        crackAxis[2] = 0.f;
         float longestDistance2 = 0.f;
         for (std::size_t i = 0; i < crackPoints.size(); ++i)
             for (std::size_t j = i + 1; j < crackPoints.size(); ++j)
             {
                 const float dx = crackPoints[j][0] - crackPoints[i][0];
                 const float dy = crackPoints[j][1] - crackPoints[i][1];
-                const float dz = crackPoints[j][2] - crackPoints[i][2];
-                const float distance2 = dx * dx + dy * dy + dz * dz;
+                const float distance2 = dx * dx + dy * dy;
                 if (distance2 > longestDistance2)
                 {
                     longestDistance2 = distance2;
-                    crackAxis = sofa::type::Vec3(dx, dy, dz);
+                    crackAxis = sofa::type::Vec3(dx, dy, 0.f);
                 }
             }
-        if (longestDistance2 > 1e-12f) crackAxis /= std::sqrt(longestDistance2);
+        if (longestDistance2 > 1e-12f)
+            crackAxis /= std::sqrt(longestDistance2);
+        else if (crackAxis.norm() > 1e-12f)
+            crackAxis /= crackAxis.norm();
+        else
+            crackAxis = sofa::type::Vec3(0.f, 1.f, 0.f);
         const auto alongCrack = [&crackAxis](const sofa::type::Vec3& p)
         {
             return p[0] * crackAxis[0] + p[1] * crackAxis[1] + p[2] * crackAxis[2];
         };
-        std::stable_sort(crackPoints.begin(), crackPoints.end(),
-            [&alongCrack](const sofa::type::Vec3& a, const sofa::type::Vec3& b)
-            { return alongCrack(a) < alongCrack(b); });
         if (crackPoints.size() >= 2)
         {
-            std::vector<sofa::type::Vec3> crackSegments;
-            crackSegments.reserve(2 * (crackPoints.size() - 1));
-            for (std::size_t i = 0; i + 1 < crackPoints.size(); ++i)
+            sofa::type::Vec3 centroid(0.f, 0.f, 0.f);
+            float minAlong = std::numeric_limits<float>::max();
+            float maxAlong = std::numeric_limits<float>::lowest();
+            for (const auto& p : crackPoints)
             {
-                crackSegments.push_back(crackPoints[i]);
-                crackSegments.push_back(crackPoints[i + 1]);
+                centroid += p;
+                const float along = alongCrack(p);
+                minAlong = std::min(minAlong, along);
+                maxAlong = std::max(maxAlong, along);
             }
-            // This magenta centerline is a diagnostic overlay of the topological
-            // seam, not an artificial physical opening. Use a high-contrast
-            // color because the actual elastic gap can be sub-pixel wide.
-            vparams->drawTool()->drawLines(crackSegments, 6, sofa::type::RGBAColor(0.95f, 0.05f, 0.65f, 1));
-            vparams->drawTool()->drawPoints(crackPoints, 5, sofa::type::RGBAColor(0.95f, 0.05f, 0.65f, 1));
+            centroid /= static_cast<float>(crackPoints.size());
+            const float centerAlong = alongCrack(centroid);
+            // In SOFA's OpenGL model-view convention this axis points toward
+            // the camera. Lift the line enough to stay visible over the
+            // deformed membrane, while keeping depth testing enabled so nearer
+            // geometry (notably the blade) can still occlude it. The scene can
+            // tune this visual-only offset; it does not move tissue vertices.
+            sofa::type::Vec3 cameraDirection = viewDirection;
+            const float cameraDirectionNorm = cameraDirection.norm();
+            if (cameraDirectionNorm > 1e-12f)
+                cameraDirection /= cameraDirectionNorm;
+            else
+                cameraDirection = sofa::type::Vec3(0.f, 0.f, 1.f);
+            const sofa::type::Vec3 overlayOffset = fractureOverlayOffset.getValue() * cameraDirection;
+            const sofa::type::Vec3 p0 = centroid + (minAlong - centerAlong) * crackAxis + overlayOffset;
+            const sofa::type::Vec3 p1 = centroid + (maxAlong - centerAlong) * crackAxis + overlayOffset;
+            // One thin high-contrast segment marks the topological cut without
+            // drawing each triangle's edge-scale zig-zag or puncture markers.
+            std::vector<sofa::type::Vec3> seamLine{p0, p1};
+            vparams->drawTool()->drawLines(seamLine, crackMarksOnly.getValue() ? 2 : 3,
+                                           sofa::type::RGBAColor::magenta());
         }
     }
 }

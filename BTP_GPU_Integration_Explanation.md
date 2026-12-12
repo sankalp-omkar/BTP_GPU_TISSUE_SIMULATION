@@ -113,38 +113,39 @@ The solver uses this force and the corresponding tangent contributions to calcul
 
 | File | Role in the demonstrated path |
 |---|---|
-| `validation/penalty-response/scenes/animated_gpu_deformation.scn` | Visual synthetic demo: CUDA tissue state, CUDA tool-surface state, moving tool trajectory, GPU collision settings, CUDA FEM, and penalty response. |
-| `applications/plugins/SofaGpuCollision/src/SofaGpuCollision/GpuCollisionPipeline.cpp` | SOFA integration point. `GpuSubCollisionPipeline::computeCollisionDetection()` invokes broad then narrow phase; `computeCollisionResponse()` is intentionally empty because the penalty force field runs in the solver force pass. |
+| `validation/penalty-response/scenes/animated_gpu_deformation.scn` | Visual synthetic demo: CUDA FEM tissue, moving 3D probe, GPU collision detection, and `GpuContactConstraintSolver` with `response="gpu"`. |
+| `validation/penalty-response/scenes/animated_gpu_deformation_penalty.scn` | Preserved penalty-response version of the same visual demo, for comparison and reproducing the older penalty-path Nsight capture. |
+| `applications/plugins/SofaGpuCollision/src/SofaGpuCollision/GpuCollisionPipeline.cpp` | SOFA integration point. `GpuSubCollisionPipeline::computeCollisionDetection()` invokes broad then narrow phase; `computeCollisionResponse()` is intentionally empty. The penalty scene responds in its force pass, while the current constraint scene uses `FreeMotionAnimationLoop` and `GpuContactConstraintSolver`. |
 | `.../GpuCollisionBroadPhase.cpp` | `GpuCollisionBroadPhase::endBroadPhase()` prepares collision-model entries, calls the device-position broad-phase backend, and maps returned pair indices back to SOFA model references. |
 | `.../cuda/detail/BroadPhaseLegacy.cuh` | CUDA AABB reduction and overlap kernels, including `computeObjectAabbsKernel`, `broadPhaseCompactKernel`, and `computeBroadPhasePairsFromDevicePositions()`. |
 | `.../GpuCollisionNarrowPhase.cpp` | `GpuCollisionNarrowPhase::endNarrowPhase()` selects the narrow-phase backend and retains GPU contacts under the scene's settings. |
 | `.../cuda/detail/DenseGrid.cuh` | CUDA dense-grid construction and feature-based proximity/contact generation kernels. |
-| `.../CudaContactPenaltyForceField.cpp` | `addForce()` consumes device contacts and accumulates contact force; `addDForce()` contributes the contact stiffness derivative to the implicit solve. |
-| `.../cuda/detail/ContactForces.cuh` | One thread per contact evaluates the penalty law and scatters the equal/opposite force to triangle vertices; also contains contact tangent kernels. |
+| `.../CudaContactPenaltyForceField.cpp` | Penalty-scene component: `addForce()` consumes device contacts and accumulates contact force; `addDForce()` contributes the contact stiffness derivative to the implicit solve. |
+| `.../cuda/detail/ContactForces.cuh` | Penalty-scene kernels: one thread per contact evaluates the penalty law and scatters equal/opposite force to triangle vertices; also contains contact tangent kernels. |
 | `applications/plugins/SofaCUDA/Component/src/SofaCUDA/component/solidmechanics/fem/elastic/CudaTriangularFEMForceFieldOptim.inl` | CUDA `addForce()` and `addDForce()` entry points for Purushottam's optimized triangular FEM implementation. They use `deviceRead()`/`deviceWrite()` for the working arrays. |
 | `applications/plugins/SofaCUDA/Component/src/SofaCUDA/component/statecontainer/CudaMechanicalObject.cu` | CUDA vector kernels, including `MechanicalObjectCudaVec3f_vIntegrate()` for state integration. |
 | `applications/plugins/SofaGpuCollision/CMakeLists.txt`, `.../init.cpp` | Build source list and register the components that can actually be instantiated in the demonstrated plugin. |
 
-The `GpuCollisionPipeline::computeCollisionResponse()` being empty does **not** mean the validated scene has no response. It means the pipeline does not ask SOFA's generic CPU contact manager to build/apply response objects. `CudaContactPenaltyForceField::addForce()` supplies the active scene's contact response during the force pass.
+The `GpuCollisionPipeline::computeCollisionResponse()` being empty does **not** mean a scene using `GpuContactConstraintSolver` has no response. The GPU constraint solver is invoked through `FreeMotionAnimationLoop` after free motion and collision detection; it builds contact constraints, solves for multipliers, and applies corrections. The separate penalty scene instead gets response from `CudaContactPenaltyForceField::addForce()` during the force pass.
 
 ## 5. What work is part of this integration
 
 ### Prior component work
 
 - **Purushottam:** CUDA triangular FEM force and differential-force implementation. In the demonstrated scene, it computes internal force and the elastic tangent contribution; it does not detect tool–tissue contact.
-- **Arfin:** GPU collision-detection work, and a separate iterative collision-response effort described by the project team. That iterative response code/output is not linked into the validation scene described here.
+- **Arfin:** GPU collision-detection work and the integrated `GpuContactConstraintSolver` constraint-response path used by the current deformation scene. The CUDA penalty force field remains a separate response method in the preserved penalty scene.
 
-### Integration completed in the validated penalty path
+### Penalty path and constraint path
 
 - Connected SOFA's animation/collision lifecycle to the GPU broad- and narrow-phase components.
 - Configured collision detection to use CUDA positions directly, retain proximity contacts on the device, and avoid the normal per-frame full contact/mesh readback path.
-- Added and wired a CUDA penalty force field that consumes those device contacts and writes forces directly into CUDA mechanical force vectors.
-- Kept the CUDA FEM force and contact force contributions in the same SOFA solver step, so the solver can turn the combined forces into the next tissue state.
+- The preserved `animated_gpu_deformation_penalty.scn` uses a CUDA penalty force field that consumes device contacts and writes forces into CUDA mechanical force vectors; the solver combines these with FEM forces.
+- The current `animated_gpu_deformation.scn` uses `FreeMotionAnimationLoop` plus `GpuContactConstraintSolver response="gpu"`. The solver consumes the retained GPU contacts, solves normal/friction constraints, and applies the contact correction to the tool/tissue state alongside CUDA FEM free motion.
 - Added diagnostic scenes and measurements that show active contact affects motion, and that FEM internal forces become nonzero after deformation.
 
 ### Scope boundary to say clearly
 
-This implementation is a GPU penalty-response route. It is not an adapter that takes Arfin's separately calculated iterative response forces and applies them. If the agreed next step requires that exact force handoff, the producer/consumer interface and scene wiring for Arfin's response still need to be agreed with him and implemented.
+The penalty version remains a separate response method and is not an adapter for Arfin's iterative response output. The current deformation scene now selects the integrated `GpuContactConstraintSolver` route. Its code path and transfer limitations are described in the integration documentation; do not present the historical penalty-scene measurements as measurements of the current constraint scene.
 
 **Update (2026-12-08):** `GpuTissueSolver` and `GpuContactConstraintSolver` are included in `SofaGpuCollision` and registered. The new scene [`validation/integration/triangle_gpu_fem_constraint_tearing_reduced.scn`](validation/integration/triangle_gpu_fem_constraint_tearing_reduced.scn) runs triangular CUDA FEM, GPU collision detection, Arfin's constraint response, post-response Optim FEM stress refresh, and Akshit's updated `CudaVec3d` tearer together. `contactFilter="reduced"` has VF/FV/EE code paths; the captured no-tear run records EE and VF+EE cases, not a separate FV record. All 26 active no-tear response samples converged against the CPU reference. The low-threshold direct-GPU-topology run exposed and fixed a UniformMass point-index issue but its device incision attempts failed. A follow-up wired the previously unused `inciseOnlyTear` route to use SOFA's CPU `InciseAlongEdgeList`, as in Akshit's updated path, after removing disconnected and out-and-back sections. In a 60-step run, one 15-edge connected incision duplicated 14 seam vertices; the seam gap increased from 0.0323 to 0.6104 scene units over 49 steps. Eighteen later active-contact samples had converged CPU references and positive normal impulse. There were no sparse-matrix/Cholesky errors or SOFA errors. This proves one topological cut that opens over time, followed by active response in the synthetic scene; GUI review and repeated tearing remain to validate. The response route stages state/matrix/correction through host interfaces, so it is not fully device-resident. See [`validation/integration/SOURCE_INTEGRATION_AND_RESPONSE_COMPARISON.md`](validation/integration/SOURCE_INTEGRATION_AND_RESPONSE_COMPARISON.md) and [`validation/integration/triangle_pipeline_verification.md`](validation/integration/triangle_pipeline_verification.md) for details.
 

@@ -3,6 +3,7 @@
 #include <SofaGpuCollision/GpuPipelineProfiling.h>
 
 #ifdef SOFAGPUCOLLISION_WITH_CUDA
+#include <cuda_runtime.h>
 #include <SofaCUDA/component/config.h>
 #include <SofaCUDA/component/collision/geometry/CudaTriangleModel.h>
 #include <SofaCUDA/component/collision/geometry/CudaPointModel.h>
@@ -785,6 +786,14 @@ void GpuCollisionNarrowPhase::addCollisionPair(
 
 void GpuCollisionNarrowPhase::endNarrowPhase()
 {
+#ifdef SOFAGPUCOLLISION_WITH_CUDA
+    const cudaError_t pendingCudaError = cudaGetLastError();
+    if (pendingCudaError != cudaSuccess)
+    {
+        msg_warning() << "[GpuCollisionNarrowPhase] CUDA error already pending on entry: "
+                      << cudaGetErrorString(pendingCudaError);
+    }
+#endif
     const auto phaseStart = std::chrono::steady_clock::now();
     ScopedNvtxRange narrowPhaseRange("SOFA narrow phase", d_detailedProfiling.getValue());
     profiling::StageSnapshot stageSnapshot;

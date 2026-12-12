@@ -36,6 +36,7 @@ private:
     sofa::type::vector<double> computePose() const;
 
     DataVector d_startPosition;
+    DataInt d_movementAxis;
     DataInt d_settleSteps;
     DataInt d_descendSteps;
     DataInt d_sweepSteps;

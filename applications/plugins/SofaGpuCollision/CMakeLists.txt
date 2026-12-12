@@ -38,6 +38,7 @@ set(HEADER_FILES
     ${SOFAGPUCOLLISION_SOURCE_DIR}/GpuTissueSolver.h
     ${SOFAGPUCOLLISION_SOURCE_DIR}/GpuRigidMapping.h
     ${SOFAGPUCOLLISION_SOURCE_DIR}/GpuResidencyChecker.h
+    ${SOFAGPUCOLLISION_SOURCE_DIR}/GpuKinematicRigidController.h
 )
 
 set(SOURCE_FILES
@@ -52,6 +53,7 @@ set(SOURCE_FILES
     ${SOFAGPUCOLLISION_SOURCE_DIR}/GpuTissueSolver.cpp
     ${SOFAGPUCOLLISION_SOURCE_DIR}/GpuRigidMapping.cpp
     ${SOFAGPUCOLLISION_SOURCE_DIR}/GpuResidencyChecker.cpp
+    ${SOFAGPUCOLLISION_SOURCE_DIR}/GpuKinematicRigidController.cpp
     ${SOFAGPUCOLLISION_SOURCE_DIR}/cuda/GpuCollisionBackend.cu
 )
 

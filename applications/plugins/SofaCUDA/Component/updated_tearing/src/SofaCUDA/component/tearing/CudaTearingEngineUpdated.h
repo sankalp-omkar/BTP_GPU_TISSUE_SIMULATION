@@ -127,6 +127,15 @@ Data<Real>  ruptureStress;
     Data<bool>  inciseOnlyTear;
     // COMPARISON MODE (tearing_one_tear_each.scn).
     Data<bool>  officialDirection;
+    // Optional scene-level fracture-line direction. A zero vector keeps the
+    // stress-derived direction; a non-zero vector is normalized and used for
+    // the crack march. Useful for controlled tool-cut validation scenes where
+    // the intended incision direction is defined by the blade trajectory.
+    Data<sofa::type::Vec3f> fractureDirectionOverride;
+    // For scenes cutting inward from a free boundary, avoid marching the
+    // opposite ray into that boundary; it would truncate the valid inward cut.
+    Data<bool> oneSidedFracture;
+    Data<float> fractureOverlayOffset;
     // >0 (with officialDirection): the crack line-march keeps only the crossed
     Data<float> fractureMaxLength;
     // Draw the LAST tear in the 3D view - the official BaseTearingEngine::draw
